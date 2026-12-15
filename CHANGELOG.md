@@ -5,6 +5,7 @@ Formát podľa Keep a Changelog, verzie podľa SemVer.
 ## [Nevydané]
 
 ### Pridané
+- Fáza 4: vlastnosti skladieb (tempo, energia, vokál, obdobie, nálada), formátové hodiny, pravidlá výberu, generátor plánu na deň až týždeň s ručnou úpravou a vyznačením porušení, prenos do playlistu, štatistiky odohraní, výkaz SOZA v CSV a XLSX.
 - Fáza 3: filtre knižnice (hotové a uložené, zdieľané), online metadáta z MusicBrainz s obalom a textom, kategórie, hooky, linky s automatickým vložením do playlistu, katalóg CD, nahrávanie zo vstupu zvukovej karty.
 - Fáza 2: správa používateľov a rolí, zmena PIN-u, zoznam pripojených klientov, okno História s filtrami, dokovanie panelov (dockview) s profilmi rozloženia na používateľa, panel do samostatného okna.
 - Obrazovka pre televízor (`/#/tv`).

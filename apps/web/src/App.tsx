@@ -11,12 +11,14 @@ import { Tv } from './modules/Tv';
 import { UsersView } from './modules/Users';
 import { HistoryView } from './modules/History';
 import { CatalogView } from './modules/Catalog';
+import { PlannerView } from './modules/Planner';
 
-type Tab = 'onair' | 'library' | 'catalog' | 'asrun' | 'history' | 'users' | 'settings';
+type Tab = 'onair' | 'library' | 'catalog' | 'planner' | 'asrun' | 'history' | 'users' | 'settings';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'onair', label: 'Vysielanie' },
   { id: 'library', label: 'Knižnica' },
   { id: 'catalog', label: 'Katalóg' },
+  { id: 'planner', label: 'Plánovanie' },
   { id: 'asrun', label: 'As-run' },
   { id: 'history', label: 'História' },
   { id: 'users', label: 'Používatelia' },
@@ -61,6 +63,7 @@ export function App() {
         {tab === 'onair' && <OnAir />}
         {tab === 'library' && <Library />}
         {tab === 'catalog' && <CatalogView />}
+        {tab === 'planner' && <PlannerView />}
         {tab === 'asrun' && <AsRunView />}
         {tab === 'history' && <HistoryView />}
         {tab === 'users' && <UsersView />}

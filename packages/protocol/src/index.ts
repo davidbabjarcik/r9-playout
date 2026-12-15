@@ -69,6 +69,10 @@ export interface Hook {
   endMs: number;
 }
 
+export const VOCALS = ['male', 'female', 'group', 'none'] as const;
+export type Vocal = (typeof VOCALS)[number];
+export const VOCAL_LABELS: Record<Vocal, string> = { male: 'Muž', female: 'Žena', group: 'Skupina', none: 'Bez vokálu' };
+
 export interface Asset {
   id: number;
   kind: AssetKind;
@@ -93,6 +97,11 @@ export interface Asset {
   cdId: number | null;
   cdTrack: number | null;
   lyrics: string;
+  tempoBpm: number | null;
+  energy: number | null;
+  vocal: Vocal | '';
+  era: number | null;
+  mood: string;
   categoryId: number | null;
   hasCover: boolean;
   mbRecordingId: string;
@@ -115,7 +124,7 @@ export interface MetaCandidate {
 /** Strom podmienok uloženého filtra; engine ho prekladá do parametrizovaného SQL. */
 export const FILTER_FIELDS = [
   'kind', 'title', 'artist', 'album', 'year', 'genre', 'isrc', 'composer', 'publisher', 'bitrateKbps', 'loudnessLufs',
-  'durationS', 'advertiser', 'adAuthor', 'cdId', 'cdTrack', 'categoryId', 'lyrics', 'lastEditor', 'introEditor', 'outroEditor',
+  'durationS', 'advertiser', 'adAuthor', 'cdId', 'cdTrack', 'categoryId', 'lyrics', 'lastEditor', 'introEditor', 'outroEditor', 'tempoBpm', 'energy', 'vocal', 'era', 'mood',
 ] as const;
 export type FilterField = (typeof FILTER_FIELDS)[number];
 export const FILTER_CMPS = ['eq', 'ne', 'lt', 'lte', 'gt', 'gte', 'contains', 'empty', 'notEmpty'] as const;
@@ -125,11 +134,88 @@ export type FilterNode =
   | { field: FilterField; cmp: FilterCmp; value?: string | number };
 export interface SavedFilter { id: number; name: string; shared: boolean; ownerId: number; mine: boolean; query: FilterNode }
 
+/* ---------- Hudobné plánovanie ---------- */
+
+/** Pozícia vo formátovej hodine: hudobná kategória alebo zvuková grafika, s voliteľnými vlastnosťami výberu. */
+export interface SlotSpec {
+  type: 'music' | 'graphics';
+  label: string;
+  categoryId: number | null;
+  /** Pri grafike druh položky (jingel, upútavka, ...). */
+  assetKind: AssetKind | null;
+  vocal: Vocal | null;
+  energyMin: number | null;
+  energyMax: number | null;
+  tempoMin: number | null;
+  tempoMax: number | null;
+  era: number | null;
+  mood: string;
+}
+export const EMPTY_SLOT: SlotSpec = {
+  type: 'music', label: '', categoryId: null, assetKind: null, vocal: null, energyMin: null, energyMax: null, tempoMin: null, tempoMax: null, era: null, mood: '',
+};
+export interface FormatClock { id: number; name: string; note: string; slots: SlotSpec[] }
+
+export interface Rules {
+  /** Najmenší odstup rovnakého interpreta v minútach (0 = nekontrolovať). */
+  artistGapMin: number;
+  /** Najmenší odstup rovnakej skladby v hodinách. */
+  trackGapHours: number;
+  /** Najviac odohraní jednej skladby za deň (0 = bez obmedzenia). */
+  maxPlaysPerDay: number;
+  /** Najviac skladieb rovnakej kategórie za sebou (0 = bez obmedzenia). */
+  maxSameCategoryRun: number;
+  /** Najväčší skok tempa medzi dvoma skladbami za sebou v BPM (0 = nekontrolovať). */
+  maxTempoDelta: number;
+  /** Najväčší skok energie (1 až 5) medzi dvoma skladbami za sebou (0 = nekontrolovať). */
+  maxEnergyDelta: number;
+}
+export const DEFAULT_RULES: Rules = { artistGapMin: 60, trackGapHours: 6, maxPlaysPerDay: 2, maxSameCategoryRun: 2, maxTempoDelta: 40, maxEnergyDelta: 2 };
+
+export const VIOLATION_LABELS = {
+  artist_gap: 'Interpret sa opakuje príliš skoro',
+  track_gap: 'Skladba sa opakuje príliš skoro',
+  daily_max: 'Skladba je v ten deň zaradená viackrát, než dovoľuje pravidlo',
+  category_run: 'Priveľa skladieb rovnakej kategórie za sebou',
+  tempo_jump: 'Príliš veľký skok tempa',
+  energy_jump: 'Príliš veľký skok energie',
+  slot_mismatch: 'Skladba nespĺňa vlastnosti pozície',
+  no_candidate: 'Pre pozíciu sa nenašla žiadna skladba',
+} as const;
+export type ViolationCode = keyof typeof VIOLATION_LABELS;
+
+export interface PlanItem {
+  id: number;
+  planId: number;
+  atMs: number;
+  hourMs: number;
+  pos: number;
+  slot: SlotSpec;
+  assetId: number | null;
+  title: string;
+  artist: string;
+  kind: AssetKind | null;
+  durationMs: number;
+  categoryId: number | null;
+  violations: ViolationCode[];
+}
+export interface Plan { id: number; name: string; fromMs: number; toMs: number; createdAt: number; items: number; violations: number }
+
+export interface StatsResult {
+  totalPlays: number;
+  songPlays: number;
+  topTracks: { assetId: number | null; artist: string; title: string; plays: number }[];
+  topArtists: { artist: string; plays: number }[];
+  categories: { categoryId: number | null; name: string; plays: number }[];
+  perDay: { day: string; plays: number }[];
+  perHour: { hour: number; plays: number }[];
+}
+
 export interface RecordingState { state: 'idle' | 'recording' | 'saving'; startedAt: number | null; device: string; error?: string }
 
 export const ASSET_EDITABLE_FIELDS = [
   'kind', 'title', 'artist', 'album', 'year', 'genre', 'isrc', 'composer', 'publisher',
-  'gainDbManual', 'advertiser', 'adAuthor', 'lyrics', 'categoryId',
+  'gainDbManual', 'advertiser', 'adAuthor', 'lyrics', 'categoryId', 'tempoBpm', 'energy', 'vocal', 'era', 'mood',
 ] as const;
 
 export type FixedPolicy = 'none' | 'hard' | 'soft';
@@ -398,6 +484,12 @@ export type ServerMessage =
 
 const id = z.number().int().positive();
 
+const SlotSchema = z.object({
+  type: z.enum(['music', 'graphics']), label: z.string().max(60), categoryId: id.nullable(), assetKind: z.enum(ASSET_KINDS).nullable(),
+  vocal: z.enum(VOCALS).nullable(), energyMin: z.number().int().min(1).max(5).nullable(), energyMax: z.number().int().min(1).max(5).nullable(),
+  tempoMin: z.number().int().min(30).max(300).nullable(), tempoMax: z.number().int().min(30).max(300).nullable(), era: z.number().int().min(1900).max(2090).nullable(), mood: z.string().max(60),
+});
+
 const FilterLeaf = z.object({ field: z.enum(FILTER_FIELDS), cmp: z.enum(FILTER_CMPS), value: z.union([z.string().max(200), z.number()]).optional() });
 export const FilterSchema: z.ZodType<FilterNode> = z.lazy(() =>
   z.union([FilterLeaf, z.object({ op: z.enum(['and', 'or']), items: z.array(FilterSchema).max(20) })]),
@@ -471,6 +563,11 @@ export const CommandArgs = {
       adAuthor: z.string().max(300).optional(),
       lyrics: z.string().max(50000).optional(),
       categoryId: z.number().int().nullable().optional(),
+      tempoBpm: z.number().int().min(30).max(300).nullable().optional(),
+      energy: z.number().int().min(1).max(5).nullable().optional(),
+      vocal: z.enum(['male', 'female', 'group', 'none', '']).optional(),
+      era: z.number().int().min(1900).max(2090).nullable().optional(),
+      mood: z.string().max(60).optional(),
     }),
   }),
   'asset.markers.set': z.object({
@@ -542,6 +639,31 @@ export const CommandArgs = {
     cover: z.boolean().optional(),
   }),
   'meta.lyrics': z.object({ assetId: id }),
+  'rules.get': z.object({}).optional(),
+  'rules.set': z.object({
+    artistGapMin: z.number().int().min(0).max(1440), trackGapHours: z.number().int().min(0).max(168), maxPlaysPerDay: z.number().int().min(0).max(50),
+    maxSameCategoryRun: z.number().int().min(0).max(50), maxTempoDelta: z.number().int().min(0).max(300), maxEnergyDelta: z.number().int().min(0).max(4),
+  }),
+  'clock.list': z.object({}).optional(),
+  'clock.save': z.object({ id: id.optional(), name: z.string().min(1).max(80), note: z.string().max(300).optional(), slots: z.array(SlotSchema).min(1).max(60) }),
+  'clock.delete': z.object({ id }),
+  'plan.list': z.object({}).optional(),
+  'plan.generate': z.object({
+    name: z.string().min(1).max(80),
+    /** Dni vo formáte RRRR-MM-DD, najviac 7. */
+    days: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).min(1).max(7),
+    /** Formátová hodina pre každú z 24 hodín dňa, null = hodina sa neplánuje. */
+    hours: z.array(id.nullable()).length(24),
+    seed: z.number().int().optional(),
+  }),
+  'plan.get': z.object({ planId: id }),
+  'plan.delete': z.object({ planId: id }),
+  'plan.suggest': z.object({ itemId: id }),
+  'plan.replace': z.object({ itemId: id, assetId: id }),
+  'plan.remove': z.object({ itemId: id }),
+  'plan.move': z.object({ itemId: id, direction: z.enum(['up', 'down']) }),
+  'plan.apply': z.object({ planId: id, playlistId: id.optional() }),
+  'stats.query': z.object({ from: z.number().int(), to: z.number().int() }),
   'record.devices': z.object({}).optional(),
   'record.start': z.object({ device: z.string().min(1).max(300), kind: z.enum(ASSET_KINDS).optional() }),
   'record.stop': z.object({ title: z.string().max(200).optional() }),

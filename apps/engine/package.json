@@ -12,6 +12,7 @@
   "dependencies": {
     "@r9/core": "*",
     "@r9/protocol": "*",
+    "fflate": "^0.8.4",
     "ffmpeg-static": "^5.2.0",
     "ffprobe-static": "^3.1.0",
     "fractional-indexing": "^3.2.0",

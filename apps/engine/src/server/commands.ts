@@ -200,6 +200,35 @@ export const commands: Registry = {
       return { asset };
     },
   },
+  'rules.get': { roles: 'any', run: (c) => ({ rules: c.engine.planner.rules() }) },
+  'rules.set': { roles: ['admin', 'music_director'], run: (c, a) => ({ rules: c.engine.planner.setRules(a, c.user.id) }) },
+  'clock.list': { roles: 'any', run: (c) => ({ clocks: c.engine.planner.clocks() }) },
+  'clock.save': { roles: ['admin', 'music_director'], run: (c, a) => ({ clock: c.engine.planner.saveClock(a, c.user.id) }) },
+  'clock.delete': { roles: ['admin', 'music_director'], run: (c, a) => { c.engine.planner.deleteClock(a.id, c.user.id); return {}; } },
+  'plan.list': { roles: 'any', run: (c) => ({ plans: c.engine.planner.plans() }) },
+  'plan.generate': { roles: ['admin', 'music_director'], run: (c, a) => c.engine.planner.generate(a, c.user.id) },
+  'plan.get': { roles: 'any', run: (c, a) => c.engine.planner.getPlan(a.planId) },
+  'plan.delete': { roles: ['admin', 'music_director'], run: (c, a) => { c.engine.planner.deletePlan(a.planId, c.user.id); return {}; } },
+  'plan.suggest': { roles: ['admin', 'music_director'], run: (c, a) => ({ candidates: c.engine.planner.suggest(a.itemId) }) },
+  'plan.replace': { roles: ['admin', 'music_director'], run: (c, a) => c.engine.planner.replace(a.itemId, a.assetId, c.user.id) },
+  'plan.remove': { roles: ['admin', 'music_director'], run: (c, a) => c.engine.planner.remove(a.itemId, c.user.id) },
+  'plan.move': { roles: ['admin', 'music_director'], run: (c, a) => c.engine.planner.move(a.itemId, a.direction, c.user.id) },
+  'plan.apply': {
+    roles: PLAYLIST,
+    run: (c, a) => {
+      const { plan, items } = c.engine.planner.getPlan(a.planId);
+      const pl = a.playlistId != null ? { id: a.playlistId } : c.engine.playlist.create(plan.name, c.user.id);
+      let n = 0;
+      for (const it of items) {
+        if (it.assetId == null) continue;
+        c.engine.playlist.insert(pl.id, it.assetId, null, c.user.id);
+        n++;
+      }
+      c.engine.players.playlistChanged(pl.id);
+      return { playlistId: pl.id, inserted: n };
+    },
+  },
+  'stats.query': { roles: 'any', run: (c, a) => c.engine.planner.stats(a.from, a.to) },
   'filter.list': { roles: 'any', run: (c) => ({ filters: c.engine.catalog.filters(c.user.id) }) },
   'filter.save': { roles: 'any', run: (c, a) => ({ filter: c.engine.catalog.saveFilter(a, c.user.id) }) },
   'filter.delete': { roles: 'any', run: (c, a) => { c.engine.catalog.deleteFilter(a.id, c.user.id, c.user.role === 'admin'); return {}; } },

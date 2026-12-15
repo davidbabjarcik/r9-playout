@@ -180,4 +180,37 @@ export const MIGRATIONS: string[] = [
     query_json TEXT NOT NULL
   );
   `,
+  `
+  ALTER TABLE assets ADD COLUMN tempo_bpm INTEGER;
+  ALTER TABLE assets ADD COLUMN energy INTEGER;
+  ALTER TABLE assets ADD COLUMN vocal TEXT NOT NULL DEFAULT '';
+  ALTER TABLE assets ADD COLUMN era INTEGER;
+  ALTER TABLE assets ADD COLUMN mood TEXT NOT NULL DEFAULT '';
+  CREATE TABLE sched_rules (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL);
+  CREATE TABLE format_clocks (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    note TEXT NOT NULL DEFAULT '',
+    slots_json TEXT NOT NULL
+  );
+  CREATE TABLE plans (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    from_ms INTEGER NOT NULL,
+    to_ms INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    created_by INTEGER
+  );
+  CREATE TABLE plan_items (
+    id INTEGER PRIMARY KEY,
+    plan_id INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+    hour_ms INTEGER NOT NULL,
+    pos INTEGER NOT NULL,
+    slot_json TEXT NOT NULL,
+    asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL,
+    at_ms INTEGER NOT NULL DEFAULT 0,
+    violations TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX plan_items_plan ON plan_items(plan_id, hour_ms, pos);
+  `,
 ];

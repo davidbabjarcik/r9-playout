@@ -8,6 +8,7 @@ import { AuthService } from './server/auth';
 import { HttpServer } from './server/http';
 import { Hub } from './server/hub';
 import { CatalogService } from './services/catalog';
+import { PlannerService } from './services/planner';
 import { MetadataService, type FetchFn } from './services/metadata';
 import { RecorderService } from './services/recorder';
 import { AsRunService } from './services/asrun';
@@ -43,6 +44,7 @@ export class Engine {
   readonly auth: AuthService;
   readonly presence: PresenceService;
   readonly catalog: CatalogService;
+  readonly planner: PlannerService;
   readonly metadata: MetadataService;
   readonly recorder: RecorderService;
   readonly profiles: ProfileService;
@@ -64,6 +66,7 @@ export class Engine {
     this.presence = new PresenceService((t, ops) => this.hub.publish(t, ops));
     this.profiles = new ProfileService(this.db);
     this.catalog = new CatalogService(this.db);
+    this.planner = new PlannerService(this.db);
     this.metadata = new MetadataService(opts.fetch);
     this.recorder = new RecorderService(this.library, opts.dataDir, (t, ops) => this.hub.publish(t, ops));
     this.http = new HttpServer(this, opts.webRoot ?? null);

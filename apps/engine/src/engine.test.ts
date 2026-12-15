@@ -10,6 +10,7 @@ import { Engine } from './engine';
 import { FFMPEG } from './media/ffmpeg';
 import type { FetchFn } from './services/metadata';
 import { inputArgs, parseDevices } from './services/recorder';
+import { strFromU8, unzipSync } from 'fflate';
 
 class Client {
   ws!: WebSocket;
@@ -270,6 +271,7 @@ describe('engine', () => {
   /* ---------- fáza 3 ---------- */
   type R = { ok: boolean; result: any; error?: { code: string } };
   const call = async (name: string, args?: unknown) => (await a.cmd(name, args)) as unknown as R;
+  const ctx4 = { planId: 0, clockId: 0 };
 
   it('fáza 3: filtre vrátane vnorených podmienok a ochrany pred SQL vkladaním', async () => {
     const all = (await call('asset.list', {})).result.total as number;
@@ -385,5 +387,96 @@ describe('engine', () => {
     expect(((await asi.cmd('cd.delete', { id: 1 })) as unknown as R).error?.code).toBe('FORBIDDEN');
     expect(((await asi.cmd('category.delete', { id: 1 })) as unknown as R).error?.code).toBe('FORBIDDEN');
     expect(((await asi.cmd('filter.save', { name: 'Môj', query: { field: 'kind', cmp: 'eq', value: 'jingle' } })) as unknown as R).ok).toBe(true);
+  });
+
+  it('fáza 4: vlastnosti skladieb, formátová hodina a generovanie plánu', async () => {
+    const up = (await call('asset.update', { assetId: ids[0], patch: { tempoBpm: 120, energy: 4, vocal: 'female', era: 2010, mood: 'veselá' } })).result.asset;
+    expect(up).toMatchObject({ tempoBpm: 120, energy: 4, vocal: 'female', era: 2010, mood: 'veselá' });
+    expect((await call('asset.update', { assetId: ids[0], patch: { energy: 9 } })).ok).toBe(false);
+    expect((await call('asset.list', { filter: { op: 'and', items: [{ field: 'vocal', cmp: 'eq', value: 'female' }, { field: 'energy', cmp: 'gte', value: 4 }] } })).result.total).toBe(1);
+
+    expect((await call('rules.set', { artistGapMin: 0, trackGapHours: 0, maxPlaysPerDay: 0, maxSameCategoryRun: 0, maxTempoDelta: 0, maxEnergyDelta: 0 })).ok).toBe(true);
+    expect((await call('rules.get')).result.rules.artistGapMin).toBe(0);
+    const slot = { type: 'music', label: 'Hit', categoryId: null, assetKind: null, vocal: null, energyMin: null, energyMax: null, tempoMin: null, tempoMax: null, era: null, mood: '' };
+    const clock = (await call('clock.save', { name: 'Ranná', slots: [slot, slot, { ...slot, label: 'Žena', vocal: 'female' }] })).result.clock;
+    expect((await call('clock.save', { name: 'Ranná', slots: [slot] })).ok).toBe(false);
+    ctx4.clockId = clock.id;
+    const hours = Array.from({ length: 24 }, (_, h) => (h === 8 || h === 9 ? clock.id : null));
+    const gen = (await call('plan.generate', { name: 'Skúšobný deň', days: ['2026-09-07'], hours, seed: 5 })).result;
+    expect(gen.items).toHaveLength(6);
+    expect(gen.plan.fromMs).toBeLessThan(gen.items[0].atMs);
+    // pozícia „Žena“ dostane jedinú skladbu so ženským vokálom
+    expect(gen.items.filter((i: { slot: { label: string } }) => i.slot.label === 'Žena').every((i: { assetId: number }) => i.assetId === ids[0])).toBe(true);
+    expect((await call('plan.generate', { name: 'Nič', days: ['2026-09-07'], hours: hours.map(() => null) })).ok).toBe(false);
+    expect((await call('plan.generate', { name: 'Zlá hodina', days: ['2026-09-07'], hours: hours.map(() => 9999) })).ok).toBe(false);
+    ctx4.planId = gen.plan.id;
+  });
+
+  it('fáza 4: pravidlá označia porušenia, ručná úprava ich prepočíta', async () => {
+    await call('rules.set', { artistGapMin: 0, trackGapHours: 12, maxPlaysPerDay: 1, maxSameCategoryRun: 0, maxTempoDelta: 0, maxEnergyDelta: 0 });
+    const gen = (await call('plan.generate', { name: 'Prísny', days: ['2026-09-08'], hours: Array.from({ length: 24 }, (_, h) => (h >= 10 && h <= 14 ? ctx4.clockId : null)), seed: 1 })).result;
+    // skladieb je málo, plán musí niektoré pravidlo porušiť a povedať to
+    expect(gen.items.some((i: { violations: string[] }) => i.violations.length > 0)).toBe(true);
+    const bad = gen.items.find((i: { violations: string[]; slot: { label: string } }) => i.violations.includes('track_gap') && i.slot.label === 'Hit');
+    expect(bad).toBeDefined();
+    const sug = (await call('plan.suggest', { itemId: bad.id })).result.candidates;
+    expect(sug.length).toBeGreaterThan(0);
+    const swapped = (await call('plan.replace', { itemId: bad.id, assetId: sug[0].assetId })).result;
+    expect(swapped.items.find((i: { id: number }) => i.id === bad.id).assetId).toBe(sug[0].assetId);
+    const removed = (await call('plan.remove', { itemId: bad.id })).result;
+    expect(removed.items).toHaveLength(gen.items.length - 1);
+    const moved = (await call('plan.move', { itemId: removed.items[0].id, direction: 'down' })).result;
+    expect(moved.items[0].assetId).toBe(removed.items[1].assetId);
+    expect((await call('plan.list')).result.plans.length).toBeGreaterThanOrEqual(2);
+    expect((await call('plan.delete', { planId: gen.plan.id })).ok).toBe(true);
+    expect((await call('plan.get', { planId: gen.plan.id })).ok).toBe(false);
+  });
+
+  it('fáza 4: plán sa dá preniesť do nového playlistu', async () => {
+    const r = (await call('plan.apply', { planId: ctx4.planId })).result;
+    expect(r.inserted).toBe(6);
+    const pls = (await call('playlist.list')).result.playlists;
+    expect(pls.some((p: { id: number; name: string }) => p.id === r.playlistId && p.name === 'Skúšobný deň')).toBe(true);
+  });
+
+  it('fáza 4: štatistiky a výkaz SOZA z as-run logu', async () => {
+    const base = new Date(2026, 8, 7, 9, 0, 0).getTime();
+    const add = (i: number, assetId: number | null, kind: 'song' | 'jingle', artist: string, title: string) =>
+      engine.asrun.start({ startedAt: base + i * 240_000, endedAt: base + i * 240_000 + 200_000, assetId, kind, artist, title, isrc: 'SK1234567890', composer: 'Autor; X', publisher: 'Vyd "A"', player: 'A', itemId: null, userId: null });
+    add(0, ids[0] ?? null, 'song', 'Test', 'Prvá'); add(1, ids[0] ?? null, 'song', 'Test', 'Prvá'); add(2, ids[1] ?? null, 'song', 'Iný', 'Druhá'); add(3, null, 'jingle', 'Rádio', 'Zvučka');
+    const st = (await call('stats.query', { from: base - 1000, to: base + 86_400_000 })).result;
+    expect(st).toMatchObject({ totalPlays: 4, songPlays: 3 });
+    expect(st.topTracks[0]).toMatchObject({ title: 'Prvá', plays: 2 });
+    expect(st.topArtists[0]).toMatchObject({ artist: 'Test', plays: 2 });
+    expect(st.perHour[9].plays).toBe(3);
+    expect(st.perDay).toEqual([{ day: '2026-09-07', plays: 3 }]);
+
+    const port = engine.port;
+    const fresh = await new Client().connect(port);
+    const tok = ((await fresh.login('david', '1234')) as unknown as { token: string }).token;
+    const q = `from=${base - 1000}&to=${base + 86_400_000}`;
+    const auth = { headers: { authorization: `Bearer ${tok}` } };
+    const csv = await (await fetch(`http://127.0.0.1:${port}/export/soza.csv?${q}`, auth)).text();
+    const lines = csv.trim().split('\r\n');
+    expect(lines).toHaveLength(4); // hlavička a tri skladby, zvučka sa do výkazu nedostane
+    expect(lines[1]).toContain('"Autor; X"');
+    expect(lines[1]).toContain('"Vyd ""A"""');
+    const xr = await fetch(`http://127.0.0.1:${port}/export/soza.xlsx?${q}`, auth);
+    expect(xr.status).toBe(200);
+    const zip = unzipSync(new Uint8Array(await xr.arrayBuffer()));
+    expect(Object.keys(zip)).toEqual(expect.arrayContaining(['xl/workbook.xml', 'xl/worksheets/sheet1.xml', '[Content_Types].xml']));
+    const sheet = strFromU8(zip['xl/worksheets/sheet1.xml']!);
+    expect(sheet).toContain('Vyd &quot;A&quot;');
+    expect((sheet.match(/<row /g) ?? []).length).toBe(4);
+    expect((await fetch(`http://127.0.0.1:${port}/export/soza.xlsx`)).status).toBe(401);
+  });
+
+  it('fáza 4: asistent plány nevytvára ani nemaže, ale pozrie si ich', async () => {
+    const asi = await new Client().connect(engine.port);
+    await asi.login('asistent', '4321');
+    expect(((await asi.cmd('plan.generate', { name: 'X', days: ['2026-09-07'], hours: Array.from({ length: 24 }, () => 1) })) as unknown as R).error?.code).toBe('FORBIDDEN');
+    expect(((await asi.cmd('rules.set', { artistGapMin: 1, trackGapHours: 1, maxPlaysPerDay: 1, maxSameCategoryRun: 1, maxTempoDelta: 1, maxEnergyDelta: 1 })) as unknown as R).error?.code).toBe('FORBIDDEN');
+    expect(((await asi.cmd('plan.list')) as unknown as R).ok).toBe(true);
+    expect(((await asi.cmd('stats.query', { from: 0, to: 1 })) as unknown as R).ok).toBe(true);
   });
 });

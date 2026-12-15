@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ASSET_KINDS, ASSET_KIND_LABELS, type Asset, type AssetKind, type FilterNode, type Markers } from '@r9/protocol';
+import { ASSET_KINDS, ASSET_KIND_LABELS, VOCALS, VOCAL_LABELS, type Vocal, type Asset, type AssetKind, type FilterNode, type Markers } from '@r9/protocol';
 import { client } from '../net/client';
 import { toast, useStore } from '../net/store';
 import { formatMs } from '../ui/format';
@@ -147,6 +147,8 @@ function AssetEditor({ asset: initial, onDeleted }: { asset: Asset; onDeleted: (
     isrc: initial.isrc, composer: initial.composer, publisher: initial.publisher, advertiser: initial.advertiser,
     adAuthor: initial.adAuthor, lyrics: initial.lyrics, year: initial.year == null ? '' : String(initial.year),
     gainDbManual: initial.gainDbManual == null ? '' : String(initial.gainDbManual),
+    tempoBpm: initial.tempoBpm == null ? '' : String(initial.tempoBpm), energy: initial.energy == null ? '' : String(initial.energy),
+    vocal: initial.vocal as string, era: initial.era == null ? '' : String(initial.era), mood: initial.mood,
   });
   // po zmene zvonku (online údaje, kategória, CD) sa polia formulára načítajú nanovo
   useEffect(() => {
@@ -155,6 +157,8 @@ function AssetEditor({ asset: initial, onDeleted }: { asset: Asset; onDeleted: (
       isrc: asset.isrc, composer: asset.composer, publisher: asset.publisher, advertiser: asset.advertiser,
       adAuthor: asset.adAuthor, lyrics: asset.lyrics, year: asset.year == null ? '' : String(asset.year),
       gainDbManual: asset.gainDbManual == null ? '' : String(asset.gainDbManual),
+      tempoBpm: asset.tempoBpm == null ? '' : String(asset.tempoBpm), energy: asset.energy == null ? '' : String(asset.energy),
+      vocal: asset.vocal as string, era: asset.era == null ? '' : String(asset.era), mood: asset.mood,
     });
   }, [asset]);
   const [m, setM] = useState<Markers>(initial.markers);
@@ -207,6 +211,9 @@ function AssetEditor({ asset: initial, onDeleted }: { asset: Asset; onDeleted: (
       composer: meta.composer, publisher: meta.publisher, advertiser: meta.advertiser, adAuthor: meta.adAuthor, lyrics: meta.lyrics,
       year: meta.year === '' ? null : Number(meta.year),
       gainDbManual: meta.gainDbManual === '' ? null : Number(meta.gainDbManual),
+      tempoBpm: meta.tempoBpm === '' ? null : Number(meta.tempoBpm),
+      energy: meta.energy === '' ? null : Number(meta.energy),
+      vocal: meta.vocal as Vocal, era: meta.era === '' ? null : Number(meta.era), mood: meta.mood,
     };
     const r = await client.run('asset.update', { assetId: asset.id, patch });
     if (r) { setAsset(r.asset); preview.invalidate(asset.id); toast('Uložené', 'info'); }
@@ -308,6 +315,21 @@ function AssetEditor({ asset: initial, onDeleted }: { asset: Asset; onDeleted: (
           {text('isrc', 'ISRC')}
           {text('composer', 'Skladateľ')}
           {text('publisher', 'Vydavateľ')}
+          <label>Tempo (BPM)<input type="number" min={30} max={300} value={meta.tempoBpm} onChange={(e) => setMeta({ ...meta, tempoBpm: e.target.value })} /></label>
+          <label>Energia (1 až 5)
+            <select value={meta.energy} onChange={(e) => setMeta({ ...meta, energy: e.target.value })}>
+              <option value="">Nezadané</option>
+              {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <label>Vokál
+            <select value={meta.vocal} onChange={(e) => setMeta({ ...meta, vocal: e.target.value })}>
+              <option value="">Nezadané</option>
+              {VOCALS.map((v) => <option key={v} value={v}>{VOCAL_LABELS[v]}</option>)}
+            </select>
+          </label>
+          <label>Obdobie (rok)<input type="number" min={1900} max={2090} value={meta.era} onChange={(e) => setMeta({ ...meta, era: e.target.value })} /></label>
+          {text('mood', 'Nálada')}
           {isAd && text('advertiser', 'Zadávateľ')}
           {isAd && text('adAuthor', 'Autor reklamy')}
         </div>

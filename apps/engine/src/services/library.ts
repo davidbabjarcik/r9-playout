@@ -11,6 +11,7 @@ import { filterToSql } from './filters';
 const ASSET_COLUMNS = [
   'kind', 'title', 'artist', 'album', 'year', 'genre', 'isrc', 'composer', 'publisher',
   'gain_db_manual', 'advertiser', 'ad_author', 'lyrics', 'category_id',
+  'tempo_bpm', 'energy', 'vocal', 'era', 'mood',
 ] as const;
 
 const MARKER_COLUMNS = [
@@ -48,6 +49,11 @@ export function rowToAsset(r: Row): Asset {
     cdId: n(r.cd_id),
     cdTrack: n(r.cd_track),
     lyrics: String(r.lyrics),
+    tempoBpm: n(r.tempo_bpm),
+    energy: n(r.energy),
+    vocal: String(r.vocal ?? '') as Asset['vocal'],
+    era: n(r.era),
+    mood: String(r.mood ?? ''),
     categoryId: n(r.category_id),
     hasCover: String(r.cover_path ?? '') !== '',
     mbRecordingId: String(r.mb_recording_id ?? ''),

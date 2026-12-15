@@ -2,7 +2,7 @@
 
 <img src="resources/logo.svg" alt="R9 Playout" width="96">
 
-Vysielací systém pre študentské Rádio 9 (rádioklub TUKE). Obsahuje knižnicu, vysielanie, hudobné plánovanie a programové plánovanie. Hotová je **fáza 1** (engine, knižnica, vysielanie) **fáza 2** (viac klientov, používatelia a roly, história zmien, dokovanie a profily rozloženia) a **fáza 3** (zvyšok knižnice: filtre, online metadáta, katalóg, nahrávanie). Ostatné fázy sú v `docs/ZADANIE.md`.
+Vysielací systém pre študentské Rádio 9 (rádioklub TUKE). Obsahuje knižnicu, vysielanie, hudobné plánovanie a programové plánovanie. Hotová je **fáza 1** (engine, knižnica, vysielanie) **fáza 2** (viac klientov, používatelia a roly, história zmien, dokovanie a profily rozloženia) **fáza 3** (zvyšok knižnice: filtre, online metadáta, katalóg, nahrávanie) a **fáza 4** (hudobné plánovanie, štatistiky, výkazy SOZA). Ostatné fázy sú v `docs/ZADANIE.md`.
 
 ![Vysielanie](docs/screenshots/vysielanie.png)
 
@@ -88,6 +88,27 @@ Profil rozloženia sa ukladá na serveri pre každého používateľa. Obrazovka
 | Grabovanie CD | nie je (v zadaní nízka priorita) |
 
 Na internet sa pri online údajoch posiela iba interpret a názov skladby a len po kliknutí na tlačidlo.
+
+## Fáza 4
+
+| Oblasť | Stav |
+| --- | --- |
+| Vlastnosti skladby: tempo, energia 1 až 5, vokál (muž, žena, skupina), obdobie, nálada, popri kategórii a dĺžke intra | hotové, dajú sa aj filtrovať |
+| Formátové hodiny: pozície s hudobnou kategóriou a vlastnosťami alebo s druhom zvukovej grafiky | hotové |
+| Pravidlá: rozostup interpreta a skladby, maximum odohraní za deň, najviac rovnakej kategórie za sebou, skok tempa a energie | hotové |
+| Generátor playlistu na 1 až 7 dní, prehľad s ručnou výmenou, posunom a odobratím, porušené pravidlá vyznačené slovom aj farbou | hotové |
+| Zvuková grafika (zvučky, sweepre) plánovaná v tých istých formátových hodinách | hotové |
+| Prenos plánu do nového playlistu | hotové |
+| Štatistiky z as-run logu: najhranejšie skladby a interpreti, rotácia kategórií, rozloženie podľa hodiny a dňa | hotové |
+| Výkaz odohraných diel pre SOZA z as-run logu, CSV a XLSX | hotové, formát stĺpcov si treba overiť podľa aktuálnej šablóny SOZA |
+
+Generátor je deterministický pre zadané semienko a týždeň s viac než tisíc skladbami zvládne za niekoľko sekúnd. Plán berie do úvahy aj to, čo sa odvysielalo v posledných dvoch dňoch pred jeho začiatkom.
+
+![Plán](docs/screenshots/planovanie-plan.png)
+
+| Formátová hodina | Štatistiky |
+| --- | --- |
+| ![Formátová hodina](docs/screenshots/planovanie-hodiny.png) | ![Štatistiky](docs/screenshots/planovanie-statistiky.png) |
 
 ## Odchýlky od návrhu
 

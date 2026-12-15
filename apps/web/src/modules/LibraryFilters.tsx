@@ -6,7 +6,7 @@ import { toast } from '../net/store';
 export const FIELD_LABELS: Record<FilterField, string> = {
   kind: 'Typ (song, jingle, ad, promo, news, voice)', title: 'Názov', artist: 'Interpret', album: 'Album', year: 'Rok', genre: 'Žáner', isrc: 'ISRC',
   composer: 'Skladateľ', publisher: 'Vydavateľ', bitrateKbps: 'Bitrate (kbps)', loudnessLufs: 'Hlasitosť (LUFS)', durationS: 'Dĺžka (s)',
-  advertiser: 'Zadávateľ', adAuthor: 'Autor reklamy', cdId: 'CD (číslo)', cdTrack: 'Stopa na CD', categoryId: 'Kategória (číslo)', lyrics: 'Text',
+  advertiser: 'Zadávateľ', adAuthor: 'Autor reklamy', tempoBpm: 'Tempo (BPM)', energy: 'Energia (1 až 5)', vocal: 'Vokál (male, female, group, none)', era: 'Obdobie (rok)', mood: 'Nálada', cdId: 'CD (číslo)', cdTrack: 'Stopa na CD', categoryId: 'Kategória (číslo)', lyrics: 'Text',
   lastEditor: 'Naposledy menil', introEditor: 'Intro naposledy menil', outroEditor: 'Outro naposledy menil',
 };
 const CMP_LABELS: Record<FilterCmp, string> = {

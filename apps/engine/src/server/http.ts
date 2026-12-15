@@ -14,6 +14,7 @@ import { ZodError } from 'zod';
 import type { Engine } from '../engine';
 import { AppError } from '../services/library';
 import { asRunCsv } from '../services/asrun';
+import { sozaCsv, sozaXlsx } from '../services/reports';
 import { commands } from './commands';
 import type { Subscriber } from './hub';
 
@@ -132,6 +133,18 @@ export class HttpServer {
       const to = Number(url.searchParams.get('to') ?? Date.now() + 86_400_000);
       res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="as-run.csv"' });
       return void res.end(asRunCsv(this.engine.asrun.range(from, to)));
+    }
+    if (p === '/export/soza.csv' || p === '/export/soza.xlsx') {
+      if (!this.userFrom(req, url)) throw new AppError('UNAUTHORIZED', 'Chýba prihlásenie');
+      const from = Number(url.searchParams.get('from') ?? 0);
+      const to = Number(url.searchParams.get('to') ?? Date.now() + 86_400_000);
+      const rows = this.engine.asrun.range(from, to);
+      if (p.endsWith('.csv')) {
+        res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="vykaz-soza.csv"' });
+        return void res.end(sozaCsv(rows));
+      }
+      res.writeHead(200, { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': 'attachment; filename="vykaz-soza.xlsx"' });
+      return void res.end(Buffer.from(sozaXlsx(rows)));
     }
     if (p.startsWith('/api/') || p === '/ws') throw new AppError('NOT_FOUND', 'Neznáma adresa');
     return this.serveStatic(req, res, p);
