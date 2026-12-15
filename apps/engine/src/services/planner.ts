@@ -175,6 +175,26 @@ export class PlannerService {
     rows.forEach((r, i) => this.db.run('UPDATE plan_items SET at_ms = ?, violations = ? WHERE id = ?', res[i]!.atMs, res[i]!.violations.join(','), r.id));
   }
 
+  /** Hudba a grafika pre jeden termín podľa formátovej hodiny: poradie skladieb, ktoré sa zmestia do daného času. */
+  musicFor(clockId: number, startMs: number, durationMs: number): number[] {
+    const clock = this.clocks().find((c) => c.id === clockId);
+    if (!clock || durationMs <= 0) return [];
+    const hours = Math.max(1, Math.ceil(durationMs / 3_600_000));
+    const timeline: TimelineSlot[] = [];
+    for (let h = 0; h < hours; h++) for (const slot of clock.slots) timeline.push({ hourMs: startMs + h * 3_600_000, slot });
+    const placed = generate(timeline, this.candidates(), this.past(startMs), this.rules(), Math.floor(Math.random() * 2 ** 31));
+    const byId = new Map(this.candidates().map((c) => [c.id, c]));
+    const out: number[] = [];
+    let total = 0;
+    for (const p of placed) {
+      if (p.assetId == null) continue;
+      if (total >= durationMs) break;
+      out.push(p.assetId);
+      total += byId.get(p.assetId)?.durationMs ?? 0;
+    }
+    return out;
+  }
+
   /** Zoznam skladieb, ktoré by sa na danú pozíciu hodili, s ich prípadnými porušeniami. */
   suggest(itemId: number): { assetId: number; artist: string; title: string; durationMs: number; violations: ViolationCode[] }[] {
     const it = this.item(itemId);

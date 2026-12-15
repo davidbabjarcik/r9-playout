@@ -9,6 +9,7 @@ import { SimAudio } from './audio-host/sim';
 import { Engine } from './engine';
 import { FFMPEG } from './media/ffmpeg';
 import type { FetchFn } from './services/metadata';
+import type { MailMessage, Mailer, SmtpConfig } from './services/program';
 import { inputArgs, parseDevices } from './services/recorder';
 import { strFromU8, unzipSync } from 'fflate';
 
@@ -52,6 +53,9 @@ class Client {
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xd9]);
 const calls: string[] = [];
+const mails: { cfg: SmtpConfig; msg: MailMessage }[] = [];
+let mailFail = false;
+const fakeMailer: Mailer = async (cfg, msg) => { if (mailFail) throw new Error('Spojenie odmietnuté'); mails.push({ cfg, msg }); };
 const fakeFetch: FetchFn = async (url) => {
   calls.push(url);
   const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body, arrayBuffer: async () => new ArrayBuffer(0) });
@@ -60,6 +64,10 @@ const fakeFetch: FetchFn = async (url) => {
   }
   if (url.includes('coverartarchive.org')) {
     return { ok: true, status: 200, json: async () => ({}), arrayBuffer: async () => JPEG.buffer.slice(JPEG.byteOffset, JPEG.byteOffset + JPEG.length) as ArrayBuffer };
+  }
+  if (url.includes('docs.google.com')) {
+    const csv = 'Dátum;Čas;Relácia;Moderátori;Poznámka\n15.2.2027;11:00;Obed;anna;záskok: peter\n';
+    return { ok: true, status: 200, json: async () => ({}), arrayBuffer: async () => new TextEncoder().encode(csv).buffer as ArrayBuffer };
   }
   if (url.includes('lyrics.ovh')) return ok({ lyrics: 'Prvý riadok\nDruhý riadok' });
   return { ok: false, status: 404, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) };
@@ -78,7 +86,7 @@ function tone(name: string, freq: number, sec: number) {
 
 beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), 'r9-'));
-  engine = new Engine({ dataDir: path.join(dir, 'data'), port: 0, host: '127.0.0.1', bridge: new SimAudio(), fetch: fakeFetch });
+  engine = new Engine({ dataDir: path.join(dir, 'data'), port: 0, host: '127.0.0.1', bridge: new SimAudio(), fetch: fakeFetch, mailer: fakeMailer });
   await engine.start();
 });
 afterAll(() => {
@@ -272,6 +280,7 @@ describe('engine', () => {
   type R = { ok: boolean; result: any; error?: { code: string } };
   const call = async (name: string, args?: unknown) => (await a.cmd(name, args)) as unknown as R;
   const ctx4 = { planId: 0, clockId: 0 };
+  const ctx5 = { anna: 0, peter: 0, sem: 0, show: 0, slot: 0, live: 0, cancelled: 0, recorded: 0 };
 
   it('fáza 3: filtre vrátane vnorených podmienok a ochrany pred SQL vkladaním', async () => {
     const all = (await call('asset.list', {})).result.total as number;
@@ -478,5 +487,193 @@ describe('engine', () => {
     expect(((await asi.cmd('rules.set', { artistGapMin: 1, trackGapHours: 1, maxPlaysPerDay: 1, maxSameCategoryRun: 1, maxTempoDelta: 1, maxEnergyDelta: 1 })) as unknown as R).error?.code).toBe('FORBIDDEN');
     expect(((await asi.cmd('plan.list')) as unknown as R).ok).toBe(true);
     expect(((await asi.cmd('stats.query', { from: 0, to: 1 })) as unknown as R).ok).toBe(true);
+  });
+
+  it('fáza 5: semester, relácie, programové prvky a štruktúra', async () => {
+    const mk = async (name: string, role: string) => (await call('user.create', { name, pin: '5555', role })).ok;
+    expect(await mk('anna', 'host')).toBe(true);
+    expect(await mk('peter', 'host')).toBe(true);
+    expect(await mk('redaktor', 'program_editor')).toBe(true);
+    const names = (await call('user.names')).result.users;
+    ctx5.anna = names.find((u: { name: string }) => u.name === 'anna').id;
+    ctx5.peter = names.find((u: { name: string }) => u.name === 'peter').id;
+
+    expect((await call('semester.save', { name: 'Zlý', kind: 'ZS', startDate: '2026-09-14', weekFrom: 5, weekTo: 2 })).ok).toBe(false);
+    const sem = (await call('semester.save', { name: 'ZS 2026', kind: 'ZS', startDate: '2026-09-14', weekFrom: 2, weekTo: 13 })).result.semester;
+    ctx5.sem = sem.id;
+
+    const show = (await call('show.save', { name: 'Ranná káva', tuneAssetId: ids[0], jingleAssetId: ids[1], clockId: ctx4.clockId })).result.show;
+    expect((await call('show.save', { name: 'ranná KÁVA', tuneAssetId: null, jingleAssetId: null, clockId: null })).ok).toBe(false);
+    expect((await call('show.save', { name: 'Zlá', tuneAssetId: 99999, jingleAssetId: null, clockId: null })).ok).toBe(false);
+    ctx5.show = show.id;
+    const el = (id: number | null, kind: string, label: string, offsetMin: number | null) => call('element.save', { showId: show.id, kind, label, assetId: id, offsetMin });
+    await el(ids[1] ?? null, 'promo', 'Upútavka na koncert', null);
+    await el(ids[2] ?? null, 'news', 'Správy', 5);
+    const withNo = (await el(null, 'weather', 'Počasie', null)).result.elements;
+    expect(withNo.map((e: { label: string }) => e.label)).toEqual(['Upútavka na koncert', 'Správy', 'Počasie']);
+    const moved = (await call('element.move', { id: withNo[2].id, direction: 'up' })).result.elements;
+    expect(moved.map((e: { label: string }) => e.label)).toEqual(['Upútavka na koncert', 'Počasie', 'Správy']);
+    expect((await call('element.move', { id: moved[0].id, direction: 'up' })).result.elements[0].label).toBe('Upútavka na koncert'); // na kraji sa nič nestane
+
+    const slot = (p: object) => call('structure.save', { semesterId: sem.id, day: 1, startMin: 480, endMin: 600, showId: show.id, automat: false, responsibleId: null, hostIds: [ctx5.anna], ...p });
+    expect((await slot({})).ok).toBe(true);
+    expect((await slot({})).ok).toBe(false); // rovnaký deň a začiatok
+    expect((await slot({ startMin: 700, endMin: 700 })).ok).toBe(false);
+    expect((await slot({ startMin: 700, endMin: 760, showId: null })).ok).toBe(false); // ani relácia, ani Automat
+    expect((await slot({ day: 2, startMin: 720, endMin: 780, showId: null, automat: true, hostIds: [] })).ok).toBe(false); // Automat bez zodpovednej osoby
+    expect((await slot({ day: 2, startMin: 720, endMin: 780, showId: null, automat: true, responsibleId: ctx5.peter, hostIds: [] })).ok).toBe(true);
+    const slots = (await call('structure.get', { semesterId: sem.id })).result.slots;
+    expect(slots).toHaveLength(2);
+    expect(slots[0]).toMatchObject({ day: 1, startMin: 480, hostIds: [ctx5.anna] });
+    expect(slots[1]).toMatchObject({ automat: true, responsibleId: ctx5.peter });
+    ctx5.slot = slots[0].id;
+  });
+
+  it('fáza 5: plán vysielania s dátumami, záskokom, záznamom a zrušením', async () => {
+    const g = (await call('broadcast.generate', { semesterId: ctx5.sem })).result;
+    expect(g).toEqual({ created: 24, total: 24 }); // 2 sloty × týždne 2 až 13
+    expect((await call('broadcast.generate', { semesterId: ctx5.sem })).result.created).toBe(0);
+    const all = (await call('broadcast.list', { semesterId: ctx5.sem })).result.broadcasts;
+    const mon = all.filter((b: { slotId: number }) => b.slotId === ctx5.slot);
+    expect(mon[0]).toMatchObject({ date: '2026-09-21', week: 2 });
+    expect(mon[11]).toMatchObject({ date: '2026-12-07', week: 13 });
+    expect((await call('broadcast.list', { semesterId: ctx5.sem, from: '2026-09-21', to: '2026-09-23' })).result.broadcasts).toHaveLength(2);
+
+    const b = mon[1];
+    const sub = (await call('broadcast.update', { id: b.id, status: 'substitute', substituteUserId: ctx5.peter })).result.broadcast;
+    expect(sub).toMatchObject({ status: 'substitute', substituteUserId: ctx5.peter });
+    const rec = (await call('broadcast.update', { id: b.id, status: 'recorded', recordingAssetId: ids[2] })).result.broadcast;
+    expect(rec).toMatchObject({ status: 'recorded', substituteUserId: null, recordingAssetId: ids[2] }); // záskok sa pri zázname zruší
+    expect((await call('broadcast.update', { id: b.id, status: 'recorded', recordingAssetId: 99999 })).ok).toBe(false);
+    const hist = (await call('history.query', { entity: 'broadcast', entityId: b.id })).result.rows;
+    expect(hist.map((h: { field: string }) => h.field)).toEqual(expect.arrayContaining(['stav', 'záskok', 'záznam']));
+    ctx5.cancelled = mon[2].id;
+    expect((await call('broadcast.update', { id: mon[2].id, status: 'cancelled', note: 'Sviatok' })).result.broadcast.status).toBe('cancelled');
+    ctx5.live = mon[0].id;
+    ctx5.recorded = b.id;
+  });
+
+  it('fáza 5: príprava playlistu z relácie a playlist z as-run logu', async () => {
+    const r = (await call('broadcast.prepare', { id: ctx5.live })).result;
+    // zvučka, jingel, upútavka a hudba z formátovej hodiny, správy s pevným časom; počasie nemá súbor
+    expect(r.skipped.some((s: string) => s.includes('Počasie'))).toBe(true);
+    const items = (engine as unknown as { db: { all: (q: string, ...p: unknown[]) => { asset_id: number; fixed_time_ms: number | null; fixed_policy: string }[] } }).db
+      .all('SELECT asset_id, fixed_time_ms, fixed_policy FROM playlist_items WHERE playlist_id = ? ORDER BY order_key', r.playlistId);
+    expect(items.length).toBe(r.inserted);
+    expect(items[0]?.asset_id).toBe(ids[0]); // zvučka relácie
+    expect(items[1]?.asset_id).toBe(ids[1]); // jingel relácie
+    const news = items.find((i) => i.fixed_time_ms != null);
+    expect(news?.asset_id).toBe(ids[2]);
+    expect(news?.fixed_time_ms).toBe(new Date(2026, 8, 21, 8, 5, 0).getTime()); // 5 minút od začiatku o 8:00
+    expect(items.length).toBeGreaterThan(5);
+    expect((await call('broadcast.prepare', { id: ctx5.live })).ok).toBe(false); // už pripravený
+    expect((await call('broadcast.prepare', { id: ctx5.cancelled })).ok).toBe(false); // zrušený
+    const rec = (await call('broadcast.prepare', { id: ctx5.recorded })).result;
+    expect(rec.inserted).toBe(3); // zvučka, jingel a záznam
+
+    const start = new Date(2026, 8, 21, 8, 10, 0).getTime();
+    engine.asrun.start({ startedAt: start, endedAt: start + 200_000, assetId: ids[0] ?? null, kind: 'song', artist: 'Test', title: 'Odohraná', isrc: '', composer: '', publisher: '', player: 'A', itemId: null, userId: null });
+    engine.asrun.start({ startedAt: new Date(2026, 8, 21, 11, 0, 0).getTime(), assetId: null, kind: 'song', artist: 'Iný', title: 'Mimo slotu', isrc: '', composer: '', publisher: '', player: 'A', itemId: null, userId: null });
+    const ar = (await call('broadcast.asrun', { id: ctx5.live })).result;
+    expect(ar.rows.map((x: { title: string }) => x.title)).toEqual(['Odohraná']);
+    const tok = ((await (await new Client().connect(engine.port)).login('david', '1234')) as unknown as { token: string }).token;
+    const csv = await (await fetch(`http://127.0.0.1:${engine.port}/export/relacia.csv?broadcastId=${ctx5.live}`, { headers: { authorization: `Bearer ${tok}` } })).text();
+    expect(csv).toContain('Odohraná');
+    expect(csv).not.toContain('Mimo slotu');
+    expect((await fetch(`http://127.0.0.1:${engine.port}/export/relacia.csv?broadcastId=${ctx5.live}`)).status).toBe(401);
+  });
+
+  it('fáza 5: súťaže, účastníci, výherca a odoslanie nahrávky e-mailom', async () => {
+    const c = (await call('contest.save', { title: 'Vstupenky na koncert', mechanism: 'Piaty volajúci vyhráva', showId: ctx5.show, date: '2026-09-21', state: 'running' })).result.contest;
+    const e1 = (await call('entry.save', { contestId: c.id, name: 'Marta', contact: 'marta@example.com', recordingAssetId: ids[2] })).result.contest;
+    const e2 = (await call('entry.save', { contestId: c.id, name: 'Ivan', contact: '0900', note: 'bez nahrávky' })).result.contest;
+    expect(e2.entries).toHaveLength(2);
+    const w = (await call('contest.winner', { contestId: c.id, entryId: e1.entries[0].id })).result.contest;
+    expect(w.entries.filter((x: { isWinner: boolean }) => x.isWinner).map((x: { name: string }) => x.name)).toEqual(['Marta']);
+    expect((await call('contest.winner', { contestId: c.id, entryId: e2.entries[1].id })).result.contest.entries.filter((x: { isWinner: boolean }) => x.isWinner)).toHaveLength(1); // výherca je jeden
+
+    expect((await call('contest.send', { entryId: e1.entries[0].id })).ok).toBe(false); // SMTP nie je nastavené
+    expect((await call('smtp.set', { host: 'smtp.example.test', port: 587, secure: false, user: 'rozhlas', password: 'tajne', from: 'radio@example.test', to: 'sutaz@example.test' })).ok).toBe(true);
+    const info = (await call('smtp.get')).result.smtp;
+    expect(info).toMatchObject({ host: 'smtp.example.test', hasPassword: true });
+    expect(JSON.stringify(info)).not.toContain('tajne'); // heslo klient nikdy nedostane
+    await call('smtp.set', { host: 'smtp.example.test', port: 2525, secure: false, user: 'rozhlas', from: 'radio@example.test', to: 'sutaz@example.test' }); // bez hesla ostane staré
+    expect(mails.length).toBe(0);
+    expect((await call('contest.send', { entryId: e2.entries[1].id })).ok).toBe(false); // bez nahrávky
+    const sent = (await call('contest.send', { entryId: e1.entries[0].id })).result.contest;
+    expect(sent.entries[0].sentAt).toBeGreaterThan(0);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({ cfg: { host: 'smtp.example.test', port: 2525, password: 'tajne', to: 'sutaz@example.test' } });
+    expect(mails[0]?.msg.subject).toContain('Vstupenky na koncert');
+    expect(mails[0]?.msg.attachments?.[0]?.filename).toMatch(/^Marta\./);
+    mailFail = true;
+    const bad = await call('contest.send', { entryId: e1.entries[0].id });
+    expect(bad.ok).toBe(false);
+    expect(bad.error?.code).toBe('BAD_REQUEST');
+    mailFail = false;
+    expect((await call('smtp.test')).ok).toBe(true);
+    expect(mails).toHaveLength(2);
+    expect((await call('contest.delete', { id: c.id })).ok).toBe(true);
+  });
+
+  it('fáza 5: import štruktúry a plánu z tabuľky Google Sheets', async () => {
+    const sem = (await call('semester.save', { name: 'LS 2027', kind: 'LS', startDate: '2027-02-15', weekFrom: 1, weekTo: 12 })).result.semester;
+    const csv = 'Čas;Po;Ut;Št\n11:00;Obed (anna);;Automat (peter)\n18:00-19:00;;Večer (anna, Neznámy);\n';
+    const prev = (await call('import.sheets', { semesterId: sem.id, kind: 'structure', csv, apply: false })).result.report;
+    expect(prev).toMatchObject({ slots: 3, created: 3, applied: false });
+    expect(prev.unknownHosts).toEqual(['Neznámy']);
+    expect(prev.unknownShows.sort()).toEqual(['Obed', 'Večer']);
+    expect((await call('structure.get', { semesterId: sem.id })).result.slots).toHaveLength(0); // náhľad nič nezapísal
+    const ap = (await call('import.sheets', { semesterId: sem.id, kind: 'structure', csv, apply: true })).result.report;
+    expect(ap.applied).toBe(true);
+    const slots = (await call('structure.get', { semesterId: sem.id })).result.slots;
+    expect(slots).toHaveLength(3);
+    expect(slots.find((s: { automat: boolean }) => s.automat)).toMatchObject({ day: 4, responsibleId: ctx5.peter, startMin: 660 });
+    expect(slots.find((s: { day: number }) => s.day === 2)).toMatchObject({ endMin: 1140, hostIds: [ctx5.anna] });
+    expect((await call('show.list')).result.shows.map((s: { name: string }) => s.name)).toEqual(expect.arrayContaining(['Obed', 'Večer']));
+    const again = (await call('import.sheets', { semesterId: sem.id, kind: 'structure', csv, apply: true })).result.report;
+    expect(again).toMatchObject({ created: 0, updated: 3 }); // opakovaný import duplicity nerobí
+
+    expect((await call('broadcast.generate', { semesterId: sem.id })).result.created).toBe(36);
+    const plan = 'Dátum;Čas;Relácia;Moderátori;Poznámka\n15.2.2027;11:00;Obed;anna;záskok: peter\n22.2.2027;11:00;Obed;anna;zrušené\n2.3.2027;18:00-19:00;Večer;anna;záznam\n9.3.2027;19:00;Večer;anna;\n1.1.2020;11:00;Obed;anna;';
+    const pr = (await call('import.sheets', { semesterId: sem.id, kind: 'plan', csv: plan, apply: true })).result.report;
+    expect(pr.updated).toBe(3);
+    expect(pr.problems).toHaveLength(2); // slot o 19:00 v štruktúre nie je a ani slot v stredu o 11:00
+    const list = (await call('broadcast.list', { semesterId: sem.id, from: '2027-02-15', to: '2027-03-02' })).result.broadcasts.filter((b: { status: string }) => b.status !== 'normal');
+    expect(list.map((b: { status: string }) => b.status)).toEqual(['substitute', 'cancelled', 'recorded']);
+    expect(list[0].substituteUserId).toBe(ctx5.peter);
+
+    const viaUrl = (await call('import.sheets', { semesterId: sem.id, kind: 'plan', url: 'https://docs.google.com/spreadsheets/d/ABC123/edit#gid=7', apply: false })).result.report;
+    expect(viaUrl.entries).toBe(1);
+    expect(calls.some((u) => u === 'https://docs.google.com/spreadsheets/d/ABC123/export?format=csv&gid=7')).toBe(true);
+    expect((await call('import.sheets', { semesterId: sem.id, kind: 'plan', url: 'https://example.com/tajne.csv', apply: false })).ok).toBe(false); // len Google Sheets
+    expect((await call('import.sheets', { semesterId: sem.id, kind: 'plan', url: 'http://docs.google.com/spreadsheets/d/x', apply: false })).ok).toBe(false); // len https
+    expect((await call('import.sheets', { semesterId: sem.id, kind: 'plan', apply: false })).ok).toBe(false);
+
+    expect((await call('semester.archive', { id: sem.id, archived: true })).ok).toBe(true);
+    const lst = (await call('semester.list')).result.semesters;
+    expect(lst[lst.length - 1]).toMatchObject({ id: sem.id, archived: true }); // archivované sú na konci a dajú sa otvoriť
+    expect((await call('structure.get', { semesterId: sem.id })).result.slots).toHaveLength(3);
+  });
+
+  it('fáza 5: roly pri plánovaní programu', async () => {
+    const asi = await new Client().connect(engine.port);
+    await asi.login('asistent', '4321');
+    const rej = async (n: string, args: unknown) => ((await asi.cmd(n, args)) as unknown as R).error?.code;
+    expect(await rej('semester.save', { name: 'X', kind: 'ZS', startDate: '2026-09-14', weekFrom: 1, weekTo: 2 })).toBe('FORBIDDEN');
+    expect(await rej('structure.delete', { id: ctx5.slot })).toBe('FORBIDDEN');
+    expect(await rej('broadcast.update', { id: ctx5.live, status: 'cancelled' })).toBe('FORBIDDEN');
+    expect(await rej('smtp.get', {})).toBe('FORBIDDEN');
+    expect(((await asi.cmd('structure.get', { semesterId: ctx5.sem })) as unknown as R).ok).toBe(true);
+    const host = await new Client().connect(engine.port);
+    await host.login('anna', '5555');
+    expect(((await host.cmd('broadcast.update', { id: ctx5.live, status: 'cancelled' })) as unknown as R).error?.code).toBe('FORBIDDEN');
+    const c = (await call('contest.save', { title: 'Rýchla', mechanism: '', showId: null, date: '', state: 'running' })).result.contest;
+    expect(((await host.cmd('entry.save', { contestId: c.id, name: 'Hlas', contact: '' })) as unknown as R).ok).toBe(true); // moderátor zapisuje účastníkov
+    const ed = await new Client().connect(engine.port);
+    await ed.login('redaktor', '5555');
+    expect(((await ed.cmd('show.save', { name: 'Redaktorova', tuneAssetId: null, jingleAssetId: null, clockId: null })) as unknown as R).ok).toBe(true);
+    expect(((await ed.cmd('smtp.set', { host: 'x', port: 25, secure: false, user: '', from: '', to: '' })) as unknown as R).error?.code).toBe('FORBIDDEN');
+    expect(((await ed.cmd('semester.delete', { id: ctx5.sem })) as unknown as R).error?.code).toBe('FORBIDDEN'); // mazanie semestra je len pre administrátora
   });
 });

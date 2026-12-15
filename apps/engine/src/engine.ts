@@ -9,6 +9,7 @@ import { HttpServer } from './server/http';
 import { Hub } from './server/hub';
 import { CatalogService } from './services/catalog';
 import { PlannerService } from './services/planner';
+import { ProgramService, smtpMailer, type Mailer } from './services/program';
 import { MetadataService, type FetchFn } from './services/metadata';
 import { RecorderService } from './services/recorder';
 import { AsRunService } from './services/asrun';
@@ -29,6 +30,7 @@ export interface EngineOptions {
   bridge: AudioBridge;
   /** Na testy: náhrada za sieťové volania služieb metadát. */
   fetch?: FetchFn;
+  mailer?: Mailer;
 }
 
 export class Engine {
@@ -45,6 +47,7 @@ export class Engine {
   readonly presence: PresenceService;
   readonly catalog: CatalogService;
   readonly planner: PlannerService;
+  readonly program: ProgramService;
   readonly metadata: MetadataService;
   readonly recorder: RecorderService;
   readonly profiles: ProfileService;
@@ -67,6 +70,7 @@ export class Engine {
     this.profiles = new ProfileService(this.db);
     this.catalog = new CatalogService(this.db);
     this.planner = new PlannerService(this.db);
+    this.program = new ProgramService(this.db, this.library, this.playlist, this.planner, this.asrun, opts.fetch ?? (globalThis.fetch as unknown as FetchFn), opts.mailer ?? smtpMailer);
     this.metadata = new MetadataService(opts.fetch);
     this.recorder = new RecorderService(this.library, opts.dataDir, (t, ops) => this.hub.publish(t, ops));
     this.http = new HttpServer(this, opts.webRoot ?? null);

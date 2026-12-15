@@ -1,3 +1,4 @@
+import { SmtpSettings } from './Program';
 import { useEffect, useState } from 'react';
 import { PLAYER_IDS, type MidiBinding, type PlayerId, type Settings } from '@r9/protocol';
 import { client } from '../net/client';
@@ -11,6 +12,8 @@ const ACTIONS: { id: MidiBinding['action']; label: string }[] = [
 
 const checkRow = { display: 'flex', gap: 10, alignItems: 'center', minHeight: 'var(--touch)', fontSize: 'var(--fs-m)' } as const;
 const checkBox = { width: '1.25rem', height: '1.25rem' } as const;
+
+
 
 export function SettingsView() {
   const clock = useStore((s) => s.clock);
@@ -31,6 +34,7 @@ export function SettingsView() {
   return (
     <div className="page">
       {!isAdmin && <p className="warn-text">Nastavenia môže meniť iba administrátor.</p>}
+      {isAdmin && <SmtpSettings />}
 
       <section className="section">
         <h2>Výstup zvuku</h2>

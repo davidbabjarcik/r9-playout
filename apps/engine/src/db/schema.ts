@@ -213,4 +213,82 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX plan_items_plan ON plan_items(plan_id, hour_ms, pos);
   `,
+  `
+  CREATE TABLE semesters (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    start_date TEXT NOT NULL,
+    week_from INTEGER NOT NULL,
+    week_to INTEGER NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE shows (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    note TEXT NOT NULL DEFAULT '',
+    tune_asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL,
+    jingle_asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL,
+    clock_id INTEGER REFERENCES format_clocks(id) ON DELETE SET NULL
+  );
+  CREATE TABLE show_elements (
+    id INTEGER PRIMARY KEY,
+    show_id INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+    pos INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL,
+    offset_min INTEGER
+  );
+  CREATE TABLE structure_slots (
+    id INTEGER PRIMARY KEY,
+    semester_id INTEGER NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+    day INTEGER NOT NULL,
+    start_min INTEGER NOT NULL,
+    end_min INTEGER NOT NULL,
+    show_id INTEGER REFERENCES shows(id) ON DELETE SET NULL,
+    automat INTEGER NOT NULL DEFAULT 0,
+    responsible_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    UNIQUE(semester_id, day, start_min)
+  );
+  CREATE TABLE slot_hosts (
+    slot_id INTEGER NOT NULL REFERENCES structure_slots(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (slot_id, user_id)
+  );
+  CREATE TABLE broadcasts (
+    id INTEGER PRIMARY KEY,
+    semester_id INTEGER NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+    slot_id INTEGER NOT NULL REFERENCES structure_slots(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    week INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'normal',
+    substitute_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    recording_asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL,
+    note TEXT NOT NULL DEFAULT '',
+    playlist_id INTEGER REFERENCES playlists(id) ON DELETE SET NULL,
+    UNIQUE(slot_id, date)
+  );
+  CREATE INDEX broadcasts_date ON broadcasts(semester_id, date);
+  CREATE TABLE contests (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    mechanism TEXT NOT NULL DEFAULT '',
+    show_id INTEGER REFERENCES shows(id) ON DELETE SET NULL,
+    date TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT 'planned',
+    note TEXT NOT NULL DEFAULT ''
+  );
+  CREATE TABLE contest_entries (
+    id INTEGER PRIMARY KEY,
+    contest_id INTEGER NOT NULL REFERENCES contests(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    contact TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    recording_asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL,
+    sent_at INTEGER,
+    is_winner INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE smtp_settings (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL);
+  `,
 ];

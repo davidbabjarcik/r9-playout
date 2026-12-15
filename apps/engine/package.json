@@ -16,11 +16,13 @@
     "ffmpeg-static": "^5.2.0",
     "ffprobe-static": "^3.1.0",
     "fractional-indexing": "^3.2.0",
+    "nodemailer": "^10.6.7",
     "ws": "^8.18.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/ws": "^8.5.12",
     "electron": "^38.0.0",
     "esbuild": "^0.25.0"

@@ -2,7 +2,7 @@
 
 <img src="resources/logo.svg" alt="R9 Playout" width="96">
 
-Vysielací systém pre študentské Rádio 9 (rádioklub TUKE). Obsahuje knižnicu, vysielanie, hudobné plánovanie a programové plánovanie. Hotová je **fáza 1** (engine, knižnica, vysielanie) **fáza 2** (viac klientov, používatelia a roly, história zmien, dokovanie a profily rozloženia) **fáza 3** (zvyšok knižnice: filtre, online metadáta, katalóg, nahrávanie) a **fáza 4** (hudobné plánovanie, štatistiky, výkazy SOZA). Ostatné fázy sú v `docs/ZADANIE.md`.
+Vysielací systém pre študentské Rádio 9 (rádioklub TUKE). Obsahuje knižnicu, vysielanie, hudobné plánovanie a programové plánovanie. Hotová je **fáza 1** (engine, knižnica, vysielanie) **fáza 2** (viac klientov, používatelia a roly, história zmien, dokovanie a profily rozloženia) **fáza 3** (zvyšok knižnice: filtre, online metadáta, katalóg, nahrávanie) **fáza 4** (hudobné plánovanie, štatistiky, výkazy SOZA) a **fáza 5** (plánovanie programu, súťaže, import z Google Sheets). Ostatné fázy sú v `docs/ZADANIE.md`.
 
 ![Vysielanie](docs/screenshots/vysielanie.png)
 
@@ -109,6 +109,28 @@ Generátor je deterministický pre zadané semienko a týždeň s viac než tis�
 | Formátová hodina | Štatistiky |
 | --- | --- |
 | ![Formátová hodina](docs/screenshots/planovanie-hodiny.png) | ![Štatistiky](docs/screenshots/planovanie-statistiky.png) |
+
+## Fáza 5
+
+| Oblasť | Stav |
+| --- | --- |
+| Semestre ZS a LS so začiatkom a rozsahom týždňov (napríklad 2 až 13), archivácia, archív sa dá otvoriť | hotové |
+| Vysielacia štruktúra: deň, čas, relácia, viac moderátorov z používateľov, Automat so zodpovednou osobou | hotové |
+| Plán vysielania: konkrétne dátumy pre každý týždeň, záskok, záznam namiesto živého vysielania, zrušenie, poznámka, história zmien | hotové |
+| Relácia má vlastnú zvučku, jingel, formátovú hodinu a programové prvky (upútavka, správy, počasie, doprava, súťaž, moderátorský vstup) | hotové |
+| Príprava playlistu termínu: zvučka, jingel, prvky v poradí, správy v pevnú minútu, hudba z formátovej hodiny | hotové |
+| Playlist termínu z as-run logu, export CSV | hotové |
+| Prehľady: týždenná mriežka, čo vysiela dnes, rozpis moderátora, voľné miesta | hotové |
+| Súťaže: popis mechanizmu, účastníci, výherca, nahratie hovoru zo vstupu, odoslanie nahrávky e-mailom cez SMTP | hotové, e-mail testovaný s náhradou servera |
+| Import štruktúry a plánu z Google Sheets cez CSV alebo odkaz, s náhľadom | hotové, formát stĺpcov je odhad, skutočnú tabuľku treba overiť |
+
+SMTP sa nastavuje v Nastaveniach. Heslo ostáva na engine a klient ho späť nedostane. Stiahnutie tabuľky a odoslanie e-mailu sa dejú len po kliknutí.
+
+![Prehľad programu](docs/screenshots/program-prehlad.png)
+
+| Plán vysielania | Relácia |
+| --- | --- |
+| ![Plán vysielania](docs/screenshots/program-plan.png) | ![Relácia](docs/screenshots/program-relacie.png) |
 
 ## Odchýlky od návrhu
 

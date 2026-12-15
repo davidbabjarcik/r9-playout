@@ -134,6 +134,35 @@ export type FilterNode =
   | { field: FilterField; cmp: FilterCmp; value?: string | number };
 export interface SavedFilter { id: number; name: string; shared: boolean; ownerId: number; mine: boolean; query: FilterNode }
 
+/* ---------- Plánovanie programu ---------- */
+
+export const ELEMENT_KINDS = ['promo', 'news', 'weather', 'traffic', 'contest', 'host_entry'] as const;
+export type ElementKind = (typeof ELEMENT_KINDS)[number];
+export const ELEMENT_LABELS: Record<ElementKind, string> = {
+  promo: 'Upútavka', news: 'Správy', weather: 'Počasie', traffic: 'Doprava', contest: 'Súťaž', host_entry: 'Moderátorský vstup',
+};
+export const DAY_NAMES = ['Pondelok', 'Utorok', 'Streda', 'Štvrtok', 'Piatok', 'Sobota', 'Nedeľa'] as const;
+
+export interface Semester { id: number; name: string; kind: 'ZS' | 'LS'; startDate: string; weekFrom: number; weekTo: number; archived: boolean }
+export interface Show { id: number; name: string; note: string; tuneAssetId: number | null; jingleAssetId: number | null; clockId: number | null }
+export interface ShowElement { id: number; showId: number; pos: number; kind: ElementKind; label: string; assetId: number | null; offsetMin: number | null }
+export interface StructureSlot {
+  id: number; semesterId: number; day: number; startMin: number; endMin: number;
+  showId: number | null; automat: boolean; responsibleId: number | null; hostIds: number[];
+}
+export const BROADCAST_STATUSES = ['normal', 'substitute', 'recorded', 'cancelled'] as const;
+export type BroadcastStatus = (typeof BROADCAST_STATUSES)[number];
+export const BROADCAST_LABELS: Record<BroadcastStatus, string> = { normal: 'Naživo', substitute: 'Záskok', recorded: 'Záznam', cancelled: 'Zrušené' };
+export interface Broadcast {
+  id: number; semesterId: number; slotId: number; date: string; week: number; status: BroadcastStatus;
+  substituteUserId: number | null; recordingAssetId: number | null; note: string; playlistId: number | null;
+}
+export interface Contest { id: number; title: string; mechanism: string; showId: number | null; date: string; state: 'planned' | 'running' | 'done'; note: string; entries: ContestEntry[] }
+export interface ContestEntry { id: number; contestId: number; name: string; contact: string; note: string; recordingAssetId: number | null; sentAt: number | null; isWinner: boolean }
+export interface SmtpInfo { host: string; port: number; secure: boolean; user: string; from: string; to: string; hasPassword: boolean }
+export interface UserName { id: number; name: string; role: Role }
+export interface ImportReport { slots: number; entries: number; created: number; updated: number; unknownHosts: string[]; unknownShows: string[]; problems: string[]; applied: boolean }
+
 /* ---------- Hudobné plánovanie ---------- */
 
 /** Pozícia vo formátovej hodine: hudobná kategória alebo zvuková grafika, s voliteľnými vlastnosťami výberu. */
@@ -348,6 +377,7 @@ export const ROLE_GROUPS = {
   playlist: ['admin', 'host', 'news_reader', 'music_director', 'program_editor', 'assistant'],
   library: ['admin', 'music_director', 'program_editor', 'assistant'],
   history: ['admin', 'music_director', 'program_editor'],
+  program: ['admin', 'program_editor'],
   admin: ['admin'],
 } as const satisfies Record<string, readonly Role[]>;
 export type RoleGroup = keyof typeof ROLE_GROUPS;
@@ -639,6 +669,65 @@ export const CommandArgs = {
     cover: z.boolean().optional(),
   }),
   'meta.lyrics': z.object({ assetId: id }),
+  'user.names': z.object({}).optional(),
+  'semester.list': z.object({}).optional(),
+  'semester.save': z.object({
+    id: id.optional(), name: z.string().min(1).max(80), kind: z.enum(['ZS', 'LS']), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    weekFrom: z.number().int().min(1).max(30), weekTo: z.number().int().min(1).max(30),
+  }),
+  'semester.archive': z.object({ id, archived: z.boolean() }),
+  'semester.delete': z.object({ id }),
+  'show.list': z.object({}).optional(),
+  'show.save': z.object({
+    id: id.optional(), name: z.string().min(1).max(80), note: z.string().max(300).optional(),
+    tuneAssetId: id.nullable(), jingleAssetId: id.nullable(), clockId: id.nullable(),
+  }),
+  'show.delete': z.object({ id }),
+  'element.list': z.object({ showId: id }),
+  'element.save': z.object({
+    id: id.optional(), showId: id, kind: z.enum(ELEMENT_KINDS), label: z.string().max(80), assetId: id.nullable(),
+    offsetMin: z.number().int().min(0).max(1440).nullable(),
+  }),
+  'element.delete': z.object({ id }),
+  'element.move': z.object({ id, direction: z.enum(['up', 'down']) }),
+  'structure.get': z.object({ semesterId: id }),
+  'structure.save': z.object({
+    id: id.optional(), semesterId: id, day: z.number().int().min(1).max(7), startMin: z.number().int().min(0).max(1439),
+    endMin: z.number().int().min(1).max(2880), showId: id.nullable(), automat: z.boolean(), responsibleId: id.nullable(),
+    hostIds: z.array(id).max(8),
+  }),
+  'structure.delete': z.object({ id }),
+  'broadcast.generate': z.object({ semesterId: id }),
+  'broadcast.list': z.object({ semesterId: id, from: z.string().optional(), to: z.string().optional() }),
+  'broadcast.update': z.object({
+    id, status: z.enum(BROADCAST_STATUSES).optional(), substituteUserId: id.nullable().optional(),
+    recordingAssetId: id.nullable().optional(), note: z.string().max(300).optional(),
+  }),
+  'broadcast.prepare': z.object({ id }),
+  'broadcast.asrun': z.object({ id }),
+  'contest.list': z.object({}).optional(),
+  'contest.save': z.object({
+    id: id.optional(), title: z.string().min(1).max(120), mechanism: z.string().max(2000), showId: id.nullable(),
+    date: z.string().max(10), state: z.enum(['planned', 'running', 'done']), note: z.string().max(1000).optional(),
+  }),
+  'contest.delete': z.object({ id }),
+  'entry.save': z.object({
+    id: id.optional(), contestId: id, name: z.string().min(1).max(120), contact: z.string().max(200), note: z.string().max(500).optional(),
+    recordingAssetId: id.nullable().optional(),
+  }),
+  'entry.delete': z.object({ id }),
+  'contest.winner': z.object({ entryId: id.nullable(), contestId: id }),
+  'contest.send': z.object({ entryId: id }),
+  'smtp.get': z.object({}).optional(),
+  'smtp.set': z.object({
+    host: z.string().max(200), port: z.number().int().min(1).max(65535), secure: z.boolean(), user: z.string().max(200),
+    password: z.string().max(200).optional(), from: z.string().max(200), to: z.string().max(200),
+  }),
+  'smtp.test': z.object({}).optional(),
+  'import.sheets': z.object({
+    semesterId: id, kind: z.enum(['structure', 'plan']), csv: z.string().max(2_000_000).optional(), url: z.string().url().max(1000).optional(),
+    apply: z.boolean(),
+  }),
   'rules.get': z.object({}).optional(),
   'rules.set': z.object({
     artistGapMin: z.number().int().min(0).max(1440), trackGapHours: z.number().int().min(0).max(168), maxPlaysPerDay: z.number().int().min(0).max(50),

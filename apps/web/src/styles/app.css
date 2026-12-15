@@ -366,3 +366,15 @@ main { min-width: 0; }
 .topbar .onair { padding: 0 0.6rem; letter-spacing: 0; }
 .tbl td .actions { flex-wrap: nowrap; white-space: nowrap; }
 .panel .inline { flex-wrap: wrap; }
+
+/* ---------- Plánovanie programu ---------- */
+.week-grid td { vertical-align: top; min-width: 8rem; }
+.asset-pick { display: grid; gap: 0.35rem; }
+.checks { border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+.checks legend { color: var(--text-2); padding: 0 0.3rem; }
+.dim-row td { opacity: 0.6; }
+.ok-text { color: var(--ok, #6fcf8f); font-weight: 700; }
+.panel { overflow: visible; }
+.tbl select { min-width: 7.5rem; }
+.tbl td.mono { white-space: nowrap; }
+.tbl td .actions.wrap { flex-wrap: wrap; white-space: normal; justify-content: flex-start; }

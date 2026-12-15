@@ -134,6 +134,12 @@ export class HttpServer {
       res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="as-run.csv"' });
       return void res.end(asRunCsv(this.engine.asrun.range(from, to)));
     }
+    if (p === '/export/relacia.csv') {
+      if (!this.userFrom(req, url)) throw new AppError('UNAUTHORIZED', 'Chýba prihlásenie');
+      const { rows, broadcast } = this.engine.program.asrunOf(Number(url.searchParams.get('broadcastId')));
+      res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="playlist-${broadcast.date}.csv"` });
+      return void res.end(asRunCsv(rows));
+    }
     if (p === '/export/soza.csv' || p === '/export/soza.xlsx') {
       if (!this.userFrom(req, url)) throw new AppError('UNAUTHORIZED', 'Chýba prihlásenie');
       const from = Number(url.searchParams.get('from') ?? 0);

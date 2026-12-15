@@ -15,6 +15,7 @@ const PLAYOUT = ROLE_GROUPS.playout;
 const PLAYLIST = ROLE_GROUPS.playlist;
 const LIBRARY = ROLE_GROUPS.library;
 const ADMIN = ROLE_GROUPS.admin;
+const PROGRAM = ROLE_GROUPS.program;
 
 const SettingsPatch = z.object({
   outputMode: z.enum(['separate', 'mix']),
@@ -200,6 +201,37 @@ export const commands: Registry = {
       return { asset };
     },
   },
+  'user.names': { roles: 'any', run: (c) => ({ users: c.engine.program.userNames() }) },
+  'semester.list': { roles: 'any', run: (c) => ({ semesters: c.engine.program.semesters() }) },
+  'semester.save': { roles: PROGRAM, run: (c, a) => ({ semester: c.engine.program.saveSemester(a, c.user.id) }) },
+  'semester.archive': { roles: PROGRAM, run: (c, a) => { c.engine.program.archiveSemester(a.id, a.archived, c.user.id); return {}; } },
+  'semester.delete': { roles: ADMIN, run: (c, a) => { c.engine.program.deleteSemester(a.id, c.user.id); return {}; } },
+  'show.list': { roles: 'any', run: (c) => ({ shows: c.engine.program.shows() }) },
+  'show.save': { roles: PROGRAM, run: (c, a) => ({ show: c.engine.program.saveShow(a, c.user.id) }) },
+  'show.delete': { roles: PROGRAM, run: (c, a) => { c.engine.program.deleteShow(a.id, c.user.id); return {}; } },
+  'element.list': { roles: 'any', run: (c, a) => ({ elements: c.engine.program.elements(a.showId) }) },
+  'element.save': { roles: PROGRAM, run: (c, a) => ({ elements: c.engine.program.saveElement(a, c.user.id) }) },
+  'element.delete': { roles: PROGRAM, run: (c, a) => ({ elements: c.engine.program.deleteElement(a.id, c.user.id) }) },
+  'element.move': { roles: PROGRAM, run: (c, a) => ({ elements: c.engine.program.moveElement(a.id, a.direction, c.user.id) }) },
+  'structure.get': { roles: 'any', run: (c, a) => ({ slots: c.engine.program.structure(a.semesterId) }) },
+  'structure.save': { roles: PROGRAM, run: (c, a) => ({ slots: c.engine.program.saveSlot(a, c.user.id) }) },
+  'structure.delete': { roles: PROGRAM, run: (c, a) => ({ slots: c.engine.program.deleteSlot(a.id, c.user.id) }) },
+  'broadcast.generate': { roles: PROGRAM, run: (c, a) => c.engine.program.generate(a.semesterId, c.user.id) },
+  'broadcast.list': { roles: 'any', run: (c, a) => ({ broadcasts: c.engine.program.broadcasts(a.semesterId, a.from, a.to) }) },
+  'broadcast.update': { roles: PROGRAM, run: (c, a) => ({ broadcast: c.engine.program.updateBroadcast(a, c.user.id) }) },
+  'broadcast.prepare': { roles: PLAYLIST, run: (c, a) => { const r = c.engine.program.prepare(a.id, c.user.id); c.engine.players.playlistChanged(r.playlistId); return r; } },
+  'broadcast.asrun': { roles: 'any', run: (c, a) => c.engine.program.asrunOf(a.id) },
+  'contest.list': { roles: 'any', run: (c) => ({ contests: c.engine.program.contests() }) },
+  'contest.save': { roles: PROGRAM, run: (c, a) => ({ contest: c.engine.program.saveContest(a, c.user.id) }) },
+  'contest.delete': { roles: PROGRAM, run: (c, a) => { c.engine.program.deleteContest(a.id, c.user.id); return {}; } },
+  'entry.save': { roles: [...PROGRAM, 'host', 'news_reader'], run: (c, a) => ({ contest: c.engine.program.saveEntry(a, c.user.id) }) },
+  'entry.delete': { roles: PROGRAM, run: (c, a) => ({ contest: c.engine.program.deleteEntry(a.id, c.user.id) }) },
+  'contest.winner': { roles: [...PROGRAM, 'host'], run: (c, a) => ({ contest: c.engine.program.setWinner(a.contestId, a.entryId, c.user.id) }) },
+  'contest.send': { roles: [...PROGRAM, 'host'], run: async (c, a) => ({ contest: await c.engine.program.sendEntry(a.entryId, c.user.id) }) },
+  'smtp.get': { roles: ADMIN, run: (c) => ({ smtp: c.engine.program.smtpInfo() }) },
+  'smtp.set': { roles: ADMIN, run: (c, a) => ({ smtp: c.engine.program.setSmtp(a, c.user.id) }) },
+  'smtp.test': { roles: ADMIN, run: async (c) => { await c.engine.program.testSmtp(); return {}; } },
+  'import.sheets': { roles: PROGRAM, run: async (c, a) => ({ report: await c.engine.program.importSheets(a, c.user.id) }) },
   'rules.get': { roles: 'any', run: (c) => ({ rules: c.engine.planner.rules() }) },
   'rules.set': { roles: ['admin', 'music_director'], run: (c, a) => ({ rules: c.engine.planner.setRules(a, c.user.id) }) },
   'clock.list': { roles: 'any', run: (c) => ({ clocks: c.engine.planner.clocks() }) },
