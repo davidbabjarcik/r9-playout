@@ -1,0 +1,27 @@
+{
+  "name": "@r9/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "serve": "node build.mjs && node dist/server-only.cjs"
+  },
+  "dependencies": {
+    "@r9/core": "*",
+    "@r9/protocol": "*",
+    "ffmpeg-static": "^5.2.0",
+    "ffprobe-static": "^3.1.0",
+    "fractional-indexing": "^3.2.0",
+    "ws": "^8.18.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.5.12",
+    "electron": "^38.0.0",
+    "esbuild": "^0.25.0"
+  }
+}

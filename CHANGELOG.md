@@ -1,0 +1,25 @@
+# Zoznam zmien
+
+Formát podľa Keep a Changelog, verzie podľa SemVer.
+
+## [Nevydané]
+
+### Pridané
+- Zadanie (`docs/ZADANIE.md`) a návrh architektúry (`docs/NAVRH.md`).
+- Fáza 1: engine (Electron + Node + TypeScript) so SQLite databázou, WebSocket protokolom a prenosom zmien v reálnom čase.
+- Knižnica: import súborov, tagy cez ffprobe, hlasitosť EBU R128 (LUFS) s automatickým vyrovnaním, priebeh vlny, editor značiek (začiatok zvuku, intro, outro, prechod, slučka, fade).
+- Vysielanie: štyri prehrávače, playlist s pevnými časmi a upozorneniami na ticho, režimy Live assist, Auto a Manuál, prechody podľa značiek, jingle panel, presné hodiny a odpočty.
+- Fader start cez MIDI vrátane MIDI learn, výstup do jedného alebo samostatných výstupov.
+- As-run záznam s exportom do CSV a `now playing` ako JSON a text.
+- Prihlásenie menom a PIN-om, role, história každej zmeny v databáze.
+- Webové UI v tmavom režime s vlastným logom.
+- Skript na vytvorenie odkazu na ploche (`scripts/create-shortcut.ps1`).
+
+### Zmenené oproti návrhu
+- Monorepo používa npm workspaces (pnpm nie je nainštalovaný).
+- Databáza používa vstavaný `node:sqlite` namiesto `better-sqlite3`, aby nebolo treba prekladať natívne moduly.
+- Jingle panel má 12 miest na stranu.
+
+### Opravené
+- Zreťazenie položiek v Auto režime nabieha na koniec predchádzajúcej s odchýlkou niekoľko milisekúnd.
+- Ručné načítanie do obsadeného prehrávača prepíše pôvodnú položku a ponechá konzistentný stav.

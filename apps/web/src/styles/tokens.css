@@ -1,0 +1,46 @@
+@import '@fontsource-variable/inter/index.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/600.css';
+@import '@fontsource/jetbrains-mono/700.css';
+
+:root {
+  color-scheme: dark;
+
+  /* Neutrálne plochy, hue 260 */
+  --bg: oklch(0.205 0.008 260);
+  --surface: oklch(0.245 0.009 260);
+  --surface-2: oklch(0.285 0.010 260);
+  --surface-3: oklch(0.335 0.011 260);
+  --line: oklch(0.38 0.010 260);
+  --text: oklch(0.96 0.004 260);
+  --text-2: oklch(0.80 0.008 260);
+  --text-3: oklch(0.68 0.010 260);
+
+  /* Hrá: hue 150 */
+  --play: oklch(0.80 0.17 150);
+  --play-bg: oklch(0.31 0.06 150);
+  --play-strong: oklch(0.56 0.15 150);
+  /* Končí: hue 75 */
+  --end: oklch(0.83 0.15 75);
+  --end-bg: oklch(0.33 0.065 75);
+  --end-strong: oklch(0.62 0.14 75);
+  /* Chyba: hue 25 */
+  --err: oklch(0.74 0.17 25);
+  --err-bg: oklch(0.31 0.08 25);
+  --err-strong: oklch(0.58 0.19 25);
+  /* Výber a zameranie: hue 250 */
+  --focus: oklch(0.78 0.12 250);
+  --sel-bg: oklch(0.33 0.07 250);
+  --accent: oklch(0.72 0.13 250);
+  --accent-strong: oklch(0.52 0.15 250);
+
+  --font-ui: 'Inter Variable', system-ui, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  --fs-s: 0.875rem;
+  --fs-m: 1rem;
+  --fs-l: 1.25rem;
+  --touch: 2.75rem;
+  --gap: 0.75rem;
+  --radius: 0.5rem;
+}

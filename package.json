@@ -1,0 +1,20 @@
+{
+  "name": "r9-playout",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vysielací systém pre študentské Rádio 9",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -b",
+    "build:web": "npm run build -w @r9/web",
+    "build:engine": "npm run build -w @r9/engine",
+    "build": "npm run build:web && npm run build:engine",
+    "dev:web": "npm run dev -w @r9/web",
+    "start": "npm run start -w @r9/engine"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

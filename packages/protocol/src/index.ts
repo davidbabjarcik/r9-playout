@@ -1,0 +1,503 @@
+import { z } from 'zod';
+
+export const PROTOCOL_VERSION = 1;
+
+/* ---------- Spoločné typy entít ---------- */
+
+export const ROLES = ['admin', 'music_director', 'program_editor', 'host', 'news_reader', 'assistant'] as const;
+export type Role = (typeof ROLES)[number];
+
+export const ROLE_LABELS: Record<Role, string> = {
+  admin: 'Administrátor',
+  music_director: 'Hudobný dramaturg',
+  program_editor: 'Programový redaktor',
+  host: 'Moderátor / DJ',
+  news_reader: 'Hlásateľ správ',
+  assistant: 'Asistent',
+};
+
+export const ASSET_KINDS = ['song', 'jingle', 'ad', 'promo', 'news', 'voice'] as const;
+export type AssetKind = (typeof ASSET_KINDS)[number];
+
+export const ASSET_KIND_LABELS: Record<AssetKind, string> = {
+  song: 'Pesnička',
+  jingle: 'Jingel',
+  ad: 'Reklama',
+  promo: 'Upútavka',
+  news: 'Správy',
+  voice: 'Moderátorský vstup',
+};
+
+export const PLAYER_IDS = ['A', 'B', 'C', 'D'] as const;
+export type PlayerId = (typeof PLAYER_IDS)[number];
+
+export type PlayerPhase = 'empty' | 'loading' | 'ready' | 'playing' | 'ending' | 'error';
+export type OnAirMode = 'live_assist' | 'auto' | 'manual';
+export type OutputMode = 'separate' | 'mix';
+
+export interface Markers {
+  cueInMs: number;
+  introEndMs: number | null;
+  outroStartMs: number | null;
+  mixStartMs: number | null;
+  mixEndMs: number | null;
+  fadeInMs: number;
+  fadeOutMs: number;
+  loopStartMs: number | null;
+  loopEndMs: number | null;
+  loopDefaultCount: number;
+}
+
+export const EMPTY_MARKERS: Markers = {
+  cueInMs: 0,
+  introEndMs: null,
+  outroStartMs: null,
+  mixStartMs: null,
+  mixEndMs: null,
+  fadeInMs: 0,
+  fadeOutMs: 0,
+  loopStartMs: null,
+  loopEndMs: null,
+  loopDefaultCount: 0,
+};
+
+export interface Hook {
+  id: number;
+  assetId: number;
+  name: string;
+  startMs: number;
+  endMs: number;
+}
+
+export interface Asset {
+  id: number;
+  kind: AssetKind;
+  title: string;
+  artist: string;
+  album: string;
+  year: number | null;
+  genre: string;
+  isrc: string;
+  composer: string;
+  publisher: string;
+  format: string;
+  bitrateKbps: number | null;
+  sampleRate: number | null;
+  channels: number | null;
+  durationMs: number;
+  loudnessLufs: number | null;
+  gainDbAuto: number | null;
+  gainDbManual: number | null;
+  advertiser: string;
+  adAuthor: string;
+  cdId: number | null;
+  cdTrack: number | null;
+  lyrics: string;
+  addedAt: number;
+  updatedAt: number;
+  markers: Markers;
+}
+
+export const ASSET_EDITABLE_FIELDS = [
+  'kind', 'title', 'artist', 'album', 'year', 'genre', 'isrc', 'composer', 'publisher',
+  'gainDbManual', 'advertiser', 'adAuthor', 'lyrics',
+] as const;
+
+export type FixedPolicy = 'none' | 'hard' | 'soft';
+export type ItemStatus = 'planned' | 'loaded' | 'playing' | 'played' | 'skipped';
+
+export interface Transition {
+  /** Dĺžka prechodu do tejto položky v ms, null = podľa mixovacích značiek. */
+  durationMs: number | null;
+  curve: 'linear' | 'equal_power';
+}
+
+export interface PlaylistItem {
+  id: number;
+  playlistId: number;
+  orderKey: string;
+  assetId: number | null;
+  kind: AssetKind;
+  title: string;
+  artist: string;
+  durationMs: number;
+  fixedTimeMs: number | null;
+  fixedPolicy: FixedPolicy;
+  /** Skutočná dĺžka prehrania po skrátení a pri opakovaní intra (ms). */
+  effectiveMs: number;
+  /** O koľko ms sa položka začne pred koncom predchádzajúcej (mix). Počíta engine. */
+  overlapInMs: number;
+  /** Kedy sa rozozvučala (iba pri hrajúcej položke). */
+  startedAt: number | null;
+  output: string | null;
+  pauseAfter: boolean;
+  transition: Transition | null;
+  introLoops: number;
+  status: ItemStatus;
+  /** Skrátenie položky (ms od jej začiatku, kedy sa vyfaduje), null = hrá celá. */
+  cutAtMs: number | null;
+}
+
+export interface Playlist {
+  id: number;
+  name: string;
+  kind: 'main' | 'custom' | 'template';
+}
+
+export interface PlayerState {
+  id: PlayerId;
+  phase: PlayerPhase;
+  itemId: number | null;
+  assetId: number | null;
+  title: string;
+  artist: string;
+  kind: AssetKind | null;
+  /** Epoch ms enginu, kedy sa položka reálne rozozvučala. */
+  startedAt: number | null;
+  /** Kotva pozície: pozícia v súbore (ms) v čase anchorAt (epoch ms enginu). */
+  anchorPosMs: number;
+  anchorAt: number | null;
+  /** Dĺžka prehrania po skrátení a pri opakovaní intra (ms). */
+  durationMs: number;
+  /** Dĺžka celého súboru a začiatok prehrávania v ňom, pre zobrazenie priebehu. */
+  fileDurationMs: number;
+  cueInMs: number;
+  introEndMs: number | null;
+  outroStartMs: number | null;
+  output: string;
+  gainDb: number;
+  error: string | null;
+}
+
+export interface ClockEvent {
+  itemId: number;
+  title: string;
+  kind: AssetKind;
+  atMs: number;
+  policy: FixedPolicy;
+}
+
+export interface ClockState {
+  nextFixed: ClockEvent | null;
+  onAir: boolean;
+  mode: OnAirMode;
+  outputMode: OutputMode;
+  mainPlaylistId: number;
+  /** MIDI learn: čaká sa na signál pre túto akciu. */
+  learning: { player: PlayerId; action: 'start' | 'stop' | 'cueNext' } | null;
+  midiInputs: { id: string; name: string }[];
+  outputDevices: { id: string; label: string }[];
+  settings: Settings;
+}
+
+export interface JingleButton {
+  id: number;
+  pageId: number;
+  slot: number;
+  assetId: number | null;
+  label: string;
+  color: string;
+  shortcut: string;
+}
+
+export interface JinglePage {
+  id: number;
+  name: string;
+  position: number;
+}
+
+export interface AsRunEntry {
+  id: number;
+  startedAt: number;
+  endedAt: number | null;
+  assetId: number | null;
+  kind: AssetKind;
+  artist: string;
+  title: string;
+  isrc: string;
+  composer: string;
+  publisher: string;
+  player: string;
+  playedMs: number | null;
+}
+
+export interface UserInfo {
+  id: number;
+  name: string;
+  role: Role;
+}
+
+/** Skupiny rolí; engine ich kontroluje pri príkazoch, UI podľa nich skrýva ovládanie. */
+export const ROLE_GROUPS = {
+  playout: ['admin', 'host', 'news_reader'],
+  playlist: ['admin', 'host', 'news_reader', 'music_director', 'program_editor', 'assistant'],
+  library: ['admin', 'music_director', 'program_editor', 'assistant'],
+  history: ['admin', 'music_director', 'program_editor'],
+  admin: ['admin'],
+} as const satisfies Record<string, readonly Role[]>;
+export type RoleGroup = keyof typeof ROLE_GROUPS;
+export const roleIn = (role: Role | undefined, g: RoleGroup): boolean => !!role && (ROLE_GROUPS[g] as readonly Role[]).includes(role);
+
+export interface UserAccount extends UserInfo {
+  active: boolean;
+  createdAt: number;
+}
+
+/** Pripojený klient (téma `users`). */
+export interface Presence {
+  id: string;
+  userId: number;
+  name: string;
+  role: Role;
+  client: string;
+  device: string;
+  since: number;
+}
+
+export interface Profile {
+  id: number;
+  name: string;
+  /** Rozloženie panelov (dockview JSON) alebo null pre predvolené. */
+  layout: unknown | null;
+  active: boolean;
+}
+
+export interface HistoryRow {
+  id: number;
+  ts: number;
+  entity: string;
+  entity_id: number | null;
+  action: string;
+  field: string | null;
+  old_value: string | null;
+  new_value: string | null;
+  user: string | null;
+}
+
+export interface MidiBinding {
+  /** napr. "note:60" alebo "cc:12" */
+  trigger: string;
+  action: 'start' | 'stop' | 'cueNext';
+  player: PlayerId;
+  /** Pre CC: hodnota, ktorá znamená "fader otvorený" (>= tejto je štart). */
+  threshold?: number;
+}
+
+export interface Settings {
+  outputMode: OutputMode;
+  mode: OnAirMode;
+  autoFit: boolean;
+  deviceDefault: string;
+  deviceByPlayer: Partial<Record<PlayerId, string>>;
+  midiInputId: string;
+  midiBindings: MidiBinding[];
+  nowPlayingFile: string;
+  stopOnFaderClose: boolean;
+  /** Cieľová hlasitosť (LUFS) pre automatickú korekciu. */
+  targetLufs: number;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  outputMode: 'mix',
+  mode: 'live_assist',
+  autoFit: false,
+  deviceDefault: 'default',
+  deviceByPlayer: {},
+  midiInputId: '',
+  midiBindings: [],
+  nowPlayingFile: '',
+  stopOnFaderClose: false,
+  targetLufs: -23,
+};
+
+/* ---------- Kódy chýb ---------- */
+
+export type ErrorCode =
+  | 'BAD_REQUEST'
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'LOCKED'
+  | 'INTERNAL';
+
+/* ---------- Obálky správ ---------- */
+
+export const Topics = {
+  players: 'players',
+  clock: 'clock',
+  jingles: 'jingles',
+  asrun: 'asrun',
+  library: 'library',
+  users: 'users',
+  playlist: (id: number) => `playlist:${id}` as const,
+} as const;
+
+export type EntityName =
+  | 'player' | 'clock' | 'item' | 'jingleButton' | 'jinglePage' | 'asrun' | 'asset' | 'user' | 'settings' | 'presence';
+
+export type Op =
+  | { op: 'upsert'; entity: EntityName; id: string | number; row: unknown }
+  | { op: 'remove'; entity: EntityName; id: string | number }
+  | { op: 'replace'; entity: EntityName; rows: unknown[] };
+
+// klient → engine
+export const ClientMessageSchema = z.discriminatedUnion('t', [
+  z.object({ t: z.literal('hello'), proto: z.number(), client: z.string().max(40), name: z.string().max(80).optional() }),
+  z.object({ t: z.literal('auth'), user: z.string().max(80).optional(), pin: z.string().max(32).optional(), token: z.string().max(200).optional() }),
+  z.object({ t: z.literal('sys.ping'), c0: z.number() }),
+  z.object({ t: z.literal('sub'), topics: z.array(z.string().max(60)).max(30) }),
+  z.object({ t: z.literal('unsub'), topics: z.array(z.string().max(60)).max(30) }),
+  z.object({ t: z.literal('resync'), topic: z.string().max(60) }),
+  z.object({ t: z.literal('cmd'), id: z.string().max(40), name: z.string().max(60), args: z.unknown().optional() }),
+]);
+export type ClientMessage = z.infer<typeof ClientMessageSchema>;
+
+// engine → klient
+export type ServerMessage =
+  | { t: 'hello.ok'; proto: number; needsSetup: boolean; serverTime: number }
+  | { t: 'welcome'; user: UserInfo; token: string; serverTime: number; proto: number }
+  | { t: 'authfail'; code: ErrorCode; message: string }
+  | { t: 'sys.pong'; c0: number; s: number }
+  | { t: 'snap'; topic: string; rev: number; rows: Record<string, unknown[]> | Record<string, unknown> }
+  | { t: 'evt'; topic: string; rev: number; ops: Op[] }
+  | { t: 'ack'; id: string; ok: true; result?: unknown }
+  | { t: 'ack'; id: string; ok: false; error: { code: ErrorCode; message: string } };
+
+/* ---------- Argumenty príkazov ---------- */
+
+const id = z.number().int().positive();
+const playerId = z.enum(PLAYER_IDS);
+
+export const CommandArgs = {
+  'player.load': z.object({ player: playerId, itemId: id }),
+  'player.start': z.object({ player: playerId }),
+  'player.stop': z.object({ player: playerId, fadeMs: z.number().min(0).max(10000).optional() }),
+  'player.eject': z.object({ player: playerId }),
+  'player.cueNext': z.object({ player: playerId.optional() }),
+  'onair.setMode': z.object({ mode: z.enum(['live_assist', 'auto', 'manual']) }),
+  'onair.setOutputMode': z.object({ outputMode: z.enum(['separate', 'mix']) }),
+  'playlist.create': z.object({ name: z.string().min(1).max(80) }),
+  'playlist.list': z.object({}).optional(),
+  'playlist.insert': z.object({
+    playlistId: id, assetId: id, afterItemId: id.nullable().optional(),
+  }),
+  'playlist.move': z.object({ itemId: id, afterItemId: id.nullable() }),
+  'playlist.remove': z.object({ itemId: id }),
+  'playlist.update': z.object({
+    itemId: id,
+    patch: z.object({
+      fixedTimeMs: z.number().int().nullable().optional(),
+      fixedPolicy: z.enum(['none', 'hard', 'soft']).optional(),
+      pauseAfter: z.boolean().optional(),
+      output: z.string().max(200).nullable().optional(),
+      introLoops: z.number().int().min(0).max(32).optional(),
+      transition: z.object({
+        durationMs: z.number().int().min(0).max(30000).nullable(),
+        curve: z.enum(['linear', 'equal_power']),
+      }).nullable().optional(),
+    }),
+  }),
+  'playlist.fitSuggestion': z.object({ itemId: id }),
+  'playlist.applyFit': z.object({ itemId: id, cutAtMs: z.number().int().positive().nullable() }),
+  'playlist.insertJingleBetween': z.object({ afterItemId: id, assetId: id, durationMs: z.number().int().min(0).max(30000).nullable().optional() }),
+  'playlist.clearPlayed': z.object({ playlistId: id }),
+  'jingle.fire': z.object({ buttonId: id }),
+  'jingle.setButton': z.object({
+    buttonId: id,
+    assetId: id.nullable().optional(),
+    label: z.string().max(40).optional(),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    shortcut: z.string().max(20).optional(),
+  }),
+  'jingle.addPage': z.object({ name: z.string().min(1).max(40) }),
+  'asset.list': z.object({
+    q: z.string().max(200).optional(),
+    kind: z.enum(ASSET_KINDS).optional(),
+    limit: z.number().int().min(1).max(1000).optional(),
+    offset: z.number().int().min(0).optional(),
+  }).optional(),
+  'asset.get': z.object({ assetId: id }),
+  'asset.update': z.object({
+    assetId: id,
+    patch: z.object({
+      kind: z.enum(ASSET_KINDS).optional(),
+      title: z.string().max(300).optional(),
+      artist: z.string().max(300).optional(),
+      album: z.string().max(300).optional(),
+      year: z.number().int().nullable().optional(),
+      genre: z.string().max(100).optional(),
+      isrc: z.string().max(20).optional(),
+      composer: z.string().max(300).optional(),
+      publisher: z.string().max(300).optional(),
+      gainDbManual: z.number().min(-30).max(30).nullable().optional(),
+      advertiser: z.string().max(300).optional(),
+      adAuthor: z.string().max(300).optional(),
+      lyrics: z.string().max(50000).optional(),
+    }),
+  }),
+  'asset.markers.set': z.object({
+    assetId: id,
+    markers: z.object({
+      cueInMs: z.number().int().min(0),
+      introEndMs: z.number().int().min(0).nullable(),
+      outroStartMs: z.number().int().min(0).nullable(),
+      mixStartMs: z.number().int().min(0).nullable(),
+      mixEndMs: z.number().int().min(0).nullable(),
+      fadeInMs: z.number().int().min(0).max(30000),
+      fadeOutMs: z.number().int().min(0).max(30000),
+      loopStartMs: z.number().int().min(0).nullable(),
+      loopEndMs: z.number().int().min(0).nullable(),
+      loopDefaultCount: z.number().int().min(0).max(32),
+    }),
+  }),
+  'asset.reanalyze': z.object({ assetId: id }),
+  'asset.importPath': z.object({ path: z.string().min(1).max(1000), kind: z.enum(ASSET_KINDS).optional() }),
+  'asset.delete': z.object({ assetId: id }),
+  'settings.get': z.object({}).optional(),
+  'settings.set': z.object({ patch: z.record(z.unknown()) }),
+  'midi.learn.start': z.object({ player: playerId, action: z.enum(['start', 'stop', 'cueNext']) }),
+  'midi.learn.cancel': z.object({}).optional(),
+  'midi.bindings.remove': z.object({ index: z.number().int().min(0) }),
+  'asrun.list': z.object({ limit: z.number().int().min(1).max(5000).optional() }).optional(),
+  'history.query': z.object({
+    entity: z.string().max(40).optional(),
+    entityId: z.number().int().optional(),
+    user: z.string().max(80).optional(),
+    field: z.string().max(60).optional(),
+    since: z.number().int().optional(),
+    until: z.number().int().optional(),
+    limit: z.number().int().min(1).max(1000).optional(),
+  }).optional(),
+  'user.list': z.object({}).optional(),
+  'user.create': z.object({ name: z.string().min(2).max(40), pin: z.string().max(12), role: z.enum(ROLES) }),
+  'user.update': z.object({
+    userId: id,
+    patch: z.object({ name: z.string().min(2).max(40), role: z.enum(ROLES), active: z.boolean() }).partial().strict(),
+  }),
+  /** Vlastný PIN meníš so starým PIN-om, administrátor nastaví cudzí bez neho. */
+  'user.setPin': z.object({ userId: id.optional(), pin: z.string().max(12), oldPin: z.string().max(12).optional() }),
+  'profile.list': z.object({}).optional(),
+  'profile.save': z.object({ id: id.optional(), name: z.string().min(1).max(40), layout: z.unknown() }),
+  'profile.activate': z.object({ id: id.nullable() }),
+  'profile.delete': z.object({ id }),
+} as const;
+
+export type CommandName = keyof typeof CommandArgs;
+export type CommandArgsOf<N extends CommandName> = z.infer<(typeof CommandArgs)[N]>;
+
+/* ---------- Pomocné funkcie ---------- */
+
+export function formatMs(ms: number, withTenths = false): string {
+  const neg = ms < 0;
+  const a = Math.abs(ms);
+  const totalS = Math.floor(a / 1000);
+  const h = Math.floor(totalS / 3600);
+  const m = Math.floor((totalS % 3600) / 60);
+  const s = totalS % 60;
+  const core = h > 0
+    ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+    : `${m}:${String(s).padStart(2, '0')}`;
+  const t = withTenths ? `.${Math.floor((a % 1000) / 100)}` : '';
+  return `${neg ? '-' : ''}${core}${t}`;
+}
