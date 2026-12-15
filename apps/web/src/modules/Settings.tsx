@@ -34,7 +34,6 @@ export function SettingsView() {
   return (
     <div className="page">
       {!isAdmin && <p className="warn-text">Nastavenia môže meniť iba administrátor.</p>}
-      {isAdmin && <SmtpSettings />}
 
       <section className="section">
         <h2>Výstup zvuku</h2>
@@ -141,6 +140,14 @@ export function SettingsView() {
         >
           Kopírovať adresy
         </button>
+      </section>
+
+      {isAdmin && <SmtpSettings />}
+
+      <section className="section">
+        <h2>O aplikácii</h2>
+        <p>R9 Playout, vysielací systém študentského Rádia 9.</p>
+        <p className="credit">Made by Lampa for Radio9 2026</p>
       </section>
     </div>
   );

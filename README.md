@@ -13,7 +13,7 @@ Vysielací systém pre študentské Rádio 9 (rádioklub TUKE). Obsahuje knižni
 - Čas určuje engine. Odpočty sa počítajú z absolútnych kotiev, takže po hodine nedriftujú.
 - ffmpeg slúži na dekódovanie, meranie hlasitosti a v ďalších fázach aj na nahrávanie.
 
-Návrh je v `docs/NAVRH.md`.
+Návrh je v `docs/NAVRH.md`, návod na používanie s obrázkami v [docs/NAVOD.md](docs/NAVOD.md).
 
 ## Spustenie
 
@@ -155,3 +155,5 @@ SMTP sa nastavuje v Nastaveniach. Heslo ostáva na engine a klient ho späť ned
 ![Katalóg CD](docs/screenshots/katalog.png)
 
 ![Obrazovka pre televízor](docs/screenshots/tv.png)
+
+Made by Lampa for Radio9 2026

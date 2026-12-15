@@ -23,6 +23,7 @@ export function Login() {
           {needsSetup ? 'Vytvoriť administrátora' : 'Prihlásiť'}
         </button>
       </form>
+      <p className="credit">Made by Lampa for Radio9 2026</p>
     </div>
   );
 }

@@ -378,3 +378,4 @@ main { min-width: 0; }
 .tbl select { min-width: 7.5rem; }
 .tbl td.mono { white-space: nowrap; }
 .tbl td .actions.wrap { flex-wrap: wrap; white-space: normal; justify-content: flex-start; }
+.credit { color: var(--text-2); font-size: var(--fs-s, 0.95rem); letter-spacing: 0.02em; }
