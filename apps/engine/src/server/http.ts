@@ -93,7 +93,7 @@ export class HttpServer {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
       return void res.end(JSON.stringify({ name: 'R9 Playout', urls: this.engine.lanUrls() }));
     }
-    const mediaM = /^\/(media|peaks)\/(\d+)$/.exec(p);
+    const mediaM = /^\/(media|peaks|cover)\/(\d+)$/.exec(p);
     if (mediaM) {
       if (!this.userFrom(req, url)) throw new AppError('UNAUTHORIZED', 'Chýba prihlásenie');
       const id = Number(mediaM[2]);
@@ -103,6 +103,7 @@ export class HttpServer {
         res.writeHead(200, { 'content-type': 'application/octet-stream', 'x-bucket-ms': '20', 'cache-control': 'no-cache', 'access-control-allow-origin': '*', 'access-control-expose-headers': 'x-bucket-ms' });
         return void res.end(buf);
       }
+      if (mediaM[1] === 'cover') return this.sendFile(req, res, this.engine.library.coverPath(id), { '.jpg': 'image/jpeg' });
       return this.sendFile(req, res, this.engine.library.filePath(id), AUDIO_MIME);
     }
     if (p === '/upload' && req.method === 'POST') {

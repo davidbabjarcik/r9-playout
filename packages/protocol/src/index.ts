@@ -93,14 +93,43 @@ export interface Asset {
   cdId: number | null;
   cdTrack: number | null;
   lyrics: string;
+  categoryId: number | null;
+  hasCover: boolean;
+  mbRecordingId: string;
   addedAt: number;
   updatedAt: number;
   markers: Markers;
 }
 
+export interface Category { id: number; name: string; color: string; kind: 'music' | 'graphics' }
+export interface Hook { id: number; assetId: number; name: string; startMs: number; endMs: number }
+export const LINK_KINDS = ['play_after', 'sibling'] as const;
+export type LinkKind = (typeof LINK_KINDS)[number];
+export const LINK_LABELS: Record<LinkKind, string> = { play_after: 'Po tejto skladbe vždy zahrať', sibling: 'Iná verzia' };
+export interface AssetLink { id: number; assetId: number; kind: LinkKind; targetId: number; targetTitle: string; targetArtist: string; note: string }
+export interface Cd { id: number; title: string; barcode: string; shelfCode: string; note: string; tracks: number }
+export interface MetaCandidate {
+  recordingId: string; title: string; artist: string; album: string; year: number | null; isrc: string; releaseId: string; score: number;
+}
+
+/** Strom podmienok uloženého filtra; engine ho prekladá do parametrizovaného SQL. */
+export const FILTER_FIELDS = [
+  'kind', 'title', 'artist', 'album', 'year', 'genre', 'isrc', 'composer', 'publisher', 'bitrateKbps', 'loudnessLufs',
+  'durationS', 'advertiser', 'adAuthor', 'cdId', 'cdTrack', 'categoryId', 'lyrics', 'lastEditor', 'introEditor', 'outroEditor',
+] as const;
+export type FilterField = (typeof FILTER_FIELDS)[number];
+export const FILTER_CMPS = ['eq', 'ne', 'lt', 'lte', 'gt', 'gte', 'contains', 'empty', 'notEmpty'] as const;
+export type FilterCmp = (typeof FILTER_CMPS)[number];
+export type FilterNode =
+  | { op: 'and' | 'or'; items: FilterNode[] }
+  | { field: FilterField; cmp: FilterCmp; value?: string | number };
+export interface SavedFilter { id: number; name: string; shared: boolean; ownerId: number; mine: boolean; query: FilterNode }
+
+export interface RecordingState { state: 'idle' | 'recording' | 'saving'; startedAt: number | null; device: string; error?: string }
+
 export const ASSET_EDITABLE_FIELDS = [
   'kind', 'title', 'artist', 'album', 'year', 'genre', 'isrc', 'composer', 'publisher',
-  'gainDbManual', 'advertiser', 'adAuthor', 'lyrics',
+  'gainDbManual', 'advertiser', 'adAuthor', 'lyrics', 'categoryId',
 ] as const;
 
 export type FixedPolicy = 'none' | 'hard' | 'soft';
@@ -324,6 +353,7 @@ export type ErrorCode =
 /* ---------- Obálky správ ---------- */
 
 export const Topics = {
+  record: 'record',
   players: 'players',
   clock: 'clock',
   jingles: 'jingles',
@@ -334,7 +364,7 @@ export const Topics = {
 } as const;
 
 export type EntityName =
-  | 'player' | 'clock' | 'item' | 'jingleButton' | 'jinglePage' | 'asrun' | 'asset' | 'user' | 'settings' | 'presence';
+  | 'player' | 'clock' | 'item' | 'jingleButton' | 'jinglePage' | 'asrun' | 'asset' | 'user' | 'settings' | 'presence' | 'recording';
 
 export type Op =
   | { op: 'upsert'; entity: EntityName; id: string | number; row: unknown }
@@ -367,6 +397,11 @@ export type ServerMessage =
 /* ---------- Argumenty príkazov ---------- */
 
 const id = z.number().int().positive();
+
+const FilterLeaf = z.object({ field: z.enum(FILTER_FIELDS), cmp: z.enum(FILTER_CMPS), value: z.union([z.string().max(200), z.number()]).optional() });
+export const FilterSchema: z.ZodType<FilterNode> = z.lazy(() =>
+  z.union([FilterLeaf, z.object({ op: z.enum(['and', 'or']), items: z.array(FilterSchema).max(20) })]),
+);
 const playerId = z.enum(PLAYER_IDS);
 
 export const CommandArgs = {
@@ -412,6 +447,7 @@ export const CommandArgs = {
   }),
   'jingle.addPage': z.object({ name: z.string().min(1).max(40) }),
   'asset.list': z.object({
+    filter: FilterSchema.optional(),
     q: z.string().max(200).optional(),
     kind: z.enum(ASSET_KINDS).optional(),
     limit: z.number().int().min(1).max(1000).optional(),
@@ -434,6 +470,7 @@ export const CommandArgs = {
       advertiser: z.string().max(300).optional(),
       adAuthor: z.string().max(300).optional(),
       lyrics: z.string().max(50000).optional(),
+      categoryId: z.number().int().nullable().optional(),
     }),
   }),
   'asset.markers.set': z.object({
@@ -481,6 +518,33 @@ export const CommandArgs = {
   'profile.save': z.object({ id: id.optional(), name: z.string().min(1).max(40), layout: z.unknown() }),
   'profile.activate': z.object({ id: id.nullable() }),
   'profile.delete': z.object({ id }),
+  'category.list': z.object({}).optional(),
+  'category.save': z.object({ id: id.optional(), name: z.string().min(1).max(60), color: z.string().regex(/^#[0-9a-fA-F]{6}$/), kind: z.enum(['music', 'graphics']).optional() }),
+  'category.delete': z.object({ id }),
+  'asset.extras': z.object({ assetId: id }),
+  'hook.save': z.object({ id: id.optional(), assetId: id, name: z.string().min(1).max(60), startMs: z.number().int().min(0), endMs: z.number().int().min(1) }),
+  'hook.delete': z.object({ id }),
+  'link.add': z.object({ assetId: id, kind: z.enum(LINK_KINDS), targetId: id, note: z.string().max(200).optional() }),
+  'link.remove': z.object({ id }),
+  'cd.list': z.object({}).optional(),
+  'cd.save': z.object({ id: id.optional(), title: z.string().min(1).max(200), barcode: z.string().max(40).optional(), shelfCode: z.string().max(40).optional(), note: z.string().max(500).optional() }),
+  'cd.delete': z.object({ id }),
+  'cd.tracks': z.object({ cdId: id }),
+  'asset.setCd': z.object({ assetId: id, cdId: id.nullable(), track: z.number().int().min(1).max(999).nullable().optional() }),
+  'filter.list': z.object({}).optional(),
+  'filter.save': z.object({ id: id.optional(), name: z.string().min(1).max(80), shared: z.boolean().optional(), query: FilterSchema }),
+  'filter.delete': z.object({ id }),
+  'meta.lookup': z.object({ assetId: id, query: z.string().max(300).optional() }),
+  'meta.apply': z.object({
+    assetId: id,
+    candidate: z.object({ recordingId: z.string().max(64), title: z.string().max(300), artist: z.string().max(300), album: z.string().max(300), year: z.number().int().nullable(), isrc: z.string().max(20), releaseId: z.string().max(64), score: z.number() }),
+    fields: z.array(z.enum(['title', 'artist', 'album', 'year', 'isrc'])).max(5),
+    cover: z.boolean().optional(),
+  }),
+  'meta.lyrics': z.object({ assetId: id }),
+  'record.devices': z.object({}).optional(),
+  'record.start': z.object({ device: z.string().min(1).max(300), kind: z.enum(ASSET_KINDS).optional() }),
+  'record.stop': z.object({ title: z.string().max(200).optional() }),
 } as const;
 
 export type CommandName = keyof typeof CommandArgs;

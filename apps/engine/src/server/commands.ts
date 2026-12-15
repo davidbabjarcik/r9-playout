@@ -49,8 +49,15 @@ export const commands: Registry = {
     roles: PLAYLIST,
     run: (c, a) => {
       const itemId = c.engine.playlist.insert(a.playlistId, a.assetId, a.afterItemId, c.user.id);
+      // linky „po tejto skladbe vždy zahrať“ sa vložia hneď za ňu
+      const linkedIds: number[] = [];
+      let prev = itemId;
+      for (const target of c.engine.catalog.playAfter(a.assetId)) {
+        prev = c.engine.playlist.insert(a.playlistId, target, prev, c.user.id);
+        linkedIds.push(prev);
+      }
       c.engine.players.playlistChanged(a.playlistId);
-      return { itemId };
+      return { itemId, linkedIds };
     },
   },
   'playlist.move': {
@@ -165,6 +172,78 @@ export const commands: Registry = {
       return {};
     },
   },
+
+  'category.list': { roles: 'any', run: (c) => ({ categories: c.engine.catalog.categories() }) },
+  'category.save': { roles: LIBRARY, run: (c, a) => ({ category: c.engine.catalog.saveCategory(a, c.user.id) }) },
+  'category.delete': { roles: ['admin', 'music_director'], run: (c, a) => { c.engine.catalog.deleteCategory(a.id, c.user.id); c.engine.library.onChange(null, -1); return {}; } },
+  'asset.extras': {
+    roles: 'any',
+    run: (c, a) => ({ hooks: c.engine.catalog.hooks(a.assetId), links: c.engine.catalog.links(a.assetId) }),
+  },
+  'hook.save': { roles: LIBRARY, run: (c, a) => ({ hook: c.engine.catalog.saveHook(a, c.engine.library.require(a.assetId).durationMs, c.user.id) }) },
+  'hook.delete': { roles: LIBRARY, run: (c, a) => { c.engine.catalog.deleteHook(a.id, c.user.id); return {}; } },
+  'link.add': { roles: LIBRARY, run: (c, a) => ({ link: c.engine.catalog.addLink(a.assetId, a.kind, a.targetId, a.note ?? '', c.user.id) }) },
+  'link.remove': { roles: LIBRARY, run: (c, a) => { c.engine.catalog.removeLink(a.id, c.user.id); return {}; } },
+  'cd.list': { roles: 'any', run: (c) => ({ cds: c.engine.catalog.cds() }) },
+  'cd.save': { roles: LIBRARY, run: (c, a) => ({ cd: c.engine.catalog.saveCd(a, c.user.id) }) },
+  'cd.delete': { roles: ['admin', 'music_director'], run: (c, a) => { c.engine.catalog.deleteCd(a.id, c.user.id); return {}; } },
+  'cd.tracks': {
+    roles: 'any',
+    run: (c, a) => ({ rows: c.engine.library.list({ filter: { field: 'cdId', cmp: 'eq', value: a.cdId }, limit: 1000 }).rows.sort((x, y) => (x.cdTrack ?? 999) - (y.cdTrack ?? 999)) }),
+  },
+  'asset.setCd': {
+    roles: LIBRARY,
+    run: (c, a) => {
+      c.engine.catalog.setCd(a.assetId, a.cdId, a.track ?? null, c.user.id);
+      const asset = c.engine.library.require(a.assetId);
+      c.engine.library.onChange(asset);
+      return { asset };
+    },
+  },
+  'filter.list': { roles: 'any', run: (c) => ({ filters: c.engine.catalog.filters(c.user.id) }) },
+  'filter.save': { roles: 'any', run: (c, a) => ({ filter: c.engine.catalog.saveFilter(a, c.user.id) }) },
+  'filter.delete': { roles: 'any', run: (c, a) => { c.engine.catalog.deleteFilter(a.id, c.user.id, c.user.role === 'admin'); return {}; } },
+
+  'meta.lookup': {
+    roles: LIBRARY,
+    run: async (c, a) => {
+      const asset = c.engine.library.require(a.assetId);
+      const candidates = await c.engine.metadata.lookup(a.query ? '' : asset.artist, a.query ?? asset.title);
+      return { candidates };
+    },
+  },
+  'meta.apply': {
+    roles: LIBRARY,
+    run: async (c, a) => {
+      const patch: Record<string, unknown> = {};
+      for (const f of a.fields) patch[f] = a.candidate[f];
+      if (Object.keys(patch).length) c.engine.library.update(a.assetId, patch, c.user.id);
+      c.engine.db.tx(() => {
+        c.engine.db.update('assets', 'asset', a.assetId, { mbRecordingId: a.candidate.recordingId }, ['mb_recording_id'], c.user.id);
+      });
+      let coverFound = false;
+      if (a.cover && a.candidate.releaseId) {
+        const img = await c.engine.metadata.cover(a.candidate.releaseId);
+        if (img) { await c.engine.library.setCover(a.assetId, img, c.user.id); coverFound = true; }
+      }
+      const asset = c.engine.library.require(a.assetId);
+      c.engine.library.onChange(asset);
+      return { asset, coverFound };
+    },
+  },
+  'meta.lyrics': {
+    roles: LIBRARY,
+    run: async (c, a) => {
+      const asset = c.engine.library.require(a.assetId);
+      const text = await c.engine.metadata.lyrics(asset.artist, asset.title);
+      if (!text) return { found: false };
+      return { found: true, asset: c.engine.library.update(a.assetId, { lyrics: text }, c.user.id) };
+    },
+  },
+
+  'record.devices': { roles: LIBRARY, run: async (c) => ({ devices: await c.engine.recorder.devices() }) },
+  'record.start': { roles: LIBRARY, run: (c, a) => { c.engine.recorder.start(a.device, a.kind); return {}; } },
+  'record.stop': { roles: LIBRARY, run: async (c, a) => ({ asset: await c.engine.recorder.stop(a.title, c.user.id) }) },
 
   'asrun.list': { roles: 'any', run: (c, a) => ({ rows: c.engine.asrun.list(a?.limit ?? 200) }) },
   'history.query': {

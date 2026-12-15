@@ -3,7 +3,7 @@ import { estimateOffset, type SyncSample } from '@r9/core';
 import {
   PLAYER_IDS,
   type AsRunEntry, type ClockState, type JingleButton, type JinglePage, type Op, type PlayerId, type PlayerState,
-  type PlaylistItem, type Presence, type Profile, type UserInfo,
+  type Category, type Cd, type PlaylistItem, type Presence, type Profile, type RecordingState, type UserInfo,
 } from '@r9/protocol';
 
 export type ConnState = 'connecting' | 'login' | 'online' | 'offline';
@@ -23,6 +23,9 @@ interface State {
   asrun: AsRunEntry[];
   libraryVersion: number;
   presence: Presence[];
+  categories: Category[];
+  cds: Cd[];
+  recording: RecordingState;
   profiles: Profile[];
   selectedItemId: number | null;
   toast: { text: string; kind: 'err' | 'info'; id: number } | null;
@@ -48,6 +51,9 @@ export const useStore = create<State>(() => ({
   asrun: [],
   libraryVersion: 0,
   presence: [],
+  categories: [],
+  cds: [],
+  recording: { state: 'idle', startedAt: null, device: '' },
   profiles: [],
   selectedItemId: null,
   toast: null,
@@ -112,6 +118,9 @@ export function applyOps(topic: string, ops: Op[]) {
             if (user && row.userId === user.id && (row.role !== user.role || row.name !== user.name)) user = { ...user, role: row.role, name: row.name };
           } else if (op.op === 'remove') presence = presence.filter((x) => x.id !== op.id);
           break;
+        case 'recording':
+          if (op.op === 'upsert') next.recording = op.row as RecordingState;
+          break;
         case 'asset':
           next.libraryVersion = s.libraryVersion + 1;
           break;
@@ -132,6 +141,7 @@ export function applySnapshot(topic: string, rows: Record<string, unknown[]>) {
     useStore.setState({ pages: rows.jinglePage as JinglePage[], buttons: rows.jingleButton as JingleButton[] });
   }
   if (topic === 'asrun') useStore.setState({ asrun: rows.asrun as AsRunEntry[] });
+  if (topic === 'record') useStore.setState({ recording: (rows.recording?.[0] ?? { state: 'idle', startedAt: null, device: '' }) as RecordingState });
   if (topic === 'users') useStore.setState({ presence: (rows.presence ?? []) as Presence[] });
   if (ops.length) applyOps(topic, ops);
 }

@@ -140,4 +140,44 @@ export const MIGRATIONS: string[] = [
     UNIQUE(user_id, name)
   );
   `,
+  `
+  ALTER TABLE assets ADD COLUMN category_id INTEGER;
+  ALTER TABLE assets ADD COLUMN cover_path TEXT NOT NULL DEFAULT '';
+  ALTER TABLE assets ADD COLUMN mb_recording_id TEXT NOT NULL DEFAULT '';
+  CREATE TABLE categories (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    color TEXT NOT NULL DEFAULT '#3a6ea5',
+    kind TEXT NOT NULL DEFAULT 'music'
+  );
+  CREATE TABLE hooks (
+    id INTEGER PRIMARY KEY,
+    asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    start_ms INTEGER NOT NULL,
+    end_ms INTEGER NOT NULL
+  );
+  CREATE TABLE asset_links (
+    id INTEGER PRIMARY KEY,
+    asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    target_asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+    note TEXT NOT NULL DEFAULT '',
+    UNIQUE(asset_id, kind, target_asset_id)
+  );
+  CREATE TABLE cds (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    barcode TEXT NOT NULL DEFAULT '',
+    shelf_code TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT ''
+  );
+  CREATE TABLE saved_filters (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    owner_id INTEGER NOT NULL,
+    shared INTEGER NOT NULL DEFAULT 0,
+    query_json TEXT NOT NULL
+  );
+  `,
 ];

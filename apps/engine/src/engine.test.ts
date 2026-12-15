@@ -8,6 +8,8 @@ import { PROTOCOL_VERSION, type ServerMessage } from '@r9/protocol';
 import { SimAudio } from './audio-host/sim';
 import { Engine } from './engine';
 import { FFMPEG } from './media/ffmpeg';
+import type { FetchFn } from './services/metadata';
+import { inputArgs, parseDevices } from './services/recorder';
 
 class Client {
   ws!: WebSocket;
@@ -47,6 +49,21 @@ class Client {
   }
 }
 
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xd9]);
+const calls: string[] = [];
+const fakeFetch: FetchFn = async (url) => {
+  calls.push(url);
+  const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body, arrayBuffer: async () => new ArrayBuffer(0) });
+  if (url.includes('musicbrainz.org')) {
+    return ok({ recordings: [{ id: 'rec-1', title: 'Skutočný názov', score: 100, 'artist-credit': [{ name: 'Skutočný interpret' }], releases: [{ id: '11111111-2222-3333-4444-555555555555', title: 'Album X', date: '2019-05-01' }], isrcs: ['SKABC1900001'] }] });
+  }
+  if (url.includes('coverartarchive.org')) {
+    return { ok: true, status: 200, json: async () => ({}), arrayBuffer: async () => JPEG.buffer.slice(JPEG.byteOffset, JPEG.byteOffset + JPEG.length) as ArrayBuffer };
+  }
+  if (url.includes('lyrics.ovh')) return ok({ lyrics: 'Prvý riadok\nDruhý riadok' });
+  return { ok: false, status: 404, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) };
+};
+
 let dir: string;
 let engine: Engine;
 const files: string[] = [];
@@ -60,7 +77,7 @@ function tone(name: string, freq: number, sec: number) {
 
 beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), 'r9-'));
-  engine = new Engine({ dataDir: path.join(dir, 'data'), port: 0, host: '127.0.0.1', bridge: new SimAudio() });
+  engine = new Engine({ dataDir: path.join(dir, 'data'), port: 0, host: '127.0.0.1', bridge: new SimAudio(), fetch: fakeFetch });
   await engine.start();
 });
 afterAll(() => {
@@ -248,5 +265,125 @@ describe('engine', () => {
     expect(other.result.profiles).toHaveLength(0);
     expect((await asi.cmd('profile.delete', { id: saved.result.profile.id })).ok).toBe(false);
     expect((await a.cmd('profile.delete', { id: saved.result.profile.id })).ok).toBe(true);
+  });
+
+  /* ---------- fáza 3 ---------- */
+  type R = { ok: boolean; result: any; error?: { code: string } };
+  const call = async (name: string, args?: unknown) => (await a.cmd(name, args)) as unknown as R;
+
+  it('fáza 3: filtre vrátane vnorených podmienok a ochrany pred SQL vkladaním', async () => {
+    const all = (await call('asset.list', {})).result.total as number;
+    const byKind = await call('asset.list', { filter: { field: 'kind', cmp: 'eq', value: 'song' } });
+    expect(byKind.result.total).toBe(all);
+    const none = await call('asset.list', { filter: { op: 'and', items: [{ field: 'kind', cmp: 'eq', value: 'ad' }, { field: 'artist', cmp: 'contains', value: 'Test' }] } });
+    expect(none.result.total).toBe(0);
+    const either = await call('asset.list', { filter: { op: 'or', items: [{ field: 'kind', cmp: 'eq', value: 'ad' }, { field: 'artist', cmp: 'eq', value: 'test' }] } });
+    expect(either.result.total).toBe(all);
+    // reklamy bez autora, bitrate pod hranicou, kto naposledy menil
+    expect((await call('asset.list', { filter: { field: 'adAuthor', cmp: 'empty' } })).result.total).toBe(all);
+    expect((await call('asset.list', { filter: { field: 'bitrateKbps', cmp: 'lt', value: 1 } })).result.total).toBe(0);
+    expect((await call('asset.list', { filter: { field: 'lastEditor', cmp: 'eq', value: 'david' } })).result.total).toBeGreaterThan(0);
+    const inj = await call('asset.list', { filter: { field: 'title', cmp: 'contains', value: "'; DROP TABLE assets;--" } });
+    expect(inj.result.total).toBe(0);
+    expect((await call('asset.list', {})).result.total).toBe(all);
+    expect((await call('asset.list', { filter: { field: 'heslo', cmp: 'eq', value: 1 } })).ok).toBe(false);
+    expect((await call('asset.list', { filter: { field: 'bitrateKbps', cmp: 'lt', value: 'abc' } })).ok).toBe(false);
+  });
+
+  it('fáza 3: uložené filtre, zdieľané vidí aj ostatný', async () => {
+    const q = { field: 'kind', cmp: 'eq', value: 'song' };
+    expect((await call('filter.save', { name: 'Pesničky', query: q })).ok).toBe(true);
+    expect((await call('filter.save', { name: 'Spoločný', shared: true, query: q })).ok).toBe(true);
+    const asi = await new Client().connect(engine.port);
+    await asi.login('asistent', '4321');
+    const names = ((await asi.cmd('filter.list')) as unknown as R).result.filters.map((f: { name: string }) => f.name);
+    expect(names).toEqual(['Spoločný']);
+    const mine = (await call('filter.list')).result.filters;
+    expect(mine.map((f: { name: string }) => f.name).sort()).toEqual(['Pesničky', 'Spoločný']);
+    const shared = mine.find((f: { name: string }) => f.name === 'Spoločný');
+    expect(((await asi.cmd('filter.delete', { id: shared.id })) as unknown as R).ok).toBe(false);
+    expect((await call('filter.delete', { id: shared.id })).ok).toBe(true);
+  });
+
+  it('fáza 3: kategórie, hooky, linky, katalóg CD', async () => {
+    const cat = (await call('category.save', { name: 'Rock', color: '#aa3322' })).result.category;
+    expect((await call('category.save', { name: 'rock', color: '#aa3322' })).ok).toBe(false);
+    expect((await call('asset.update', { assetId: ids[0], patch: { categoryId: cat.id } })).result.asset.categoryId).toBe(cat.id);
+    expect((await call('asset.list', { filter: { field: 'categoryId', cmp: 'eq', value: cat.id } })).result.total).toBe(1);
+
+    expect((await call('hook.save', { assetId: ids[0], name: 'Refrén', startMs: 1000, endMs: 2500 })).ok).toBe(true);
+    expect((await call('hook.save', { assetId: ids[0], name: 'Zlý', startMs: 2000, endMs: 1000 })).ok).toBe(false);
+    expect((await call('hook.save', { assetId: ids[0], name: 'Mimo', startMs: 1000, endMs: 99_999_999 })).ok).toBe(false);
+    expect((await call('asset.extras', { assetId: ids[0] })).result.hooks).toHaveLength(1);
+
+    expect((await call('link.add', { assetId: ids[1], kind: 'play_after', targetId: ids[2] })).ok).toBe(true);
+    expect((await call('link.add', { assetId: ids[1], kind: 'play_after', targetId: ids[2] })).ok).toBe(false);
+    expect((await call('link.add', { assetId: ids[1], kind: 'sibling', targetId: ids[1] })).ok).toBe(false);
+    const ins = (await call('playlist.insert', { playlistId: 1, assetId: ids[1] })).result;
+    expect(ins.linkedIds).toHaveLength(1);
+
+    const cd = (await call('cd.save', { title: 'Letné hity', shelfCode: 'A-12', barcode: '8590000000011' })).result.cd;
+    expect((await call('asset.setCd', { assetId: ids[0], cdId: cd.id, track: 3 })).ok).toBe(true);
+    expect((await call('asset.setCd', { assetId: ids[1], cdId: cd.id, track: 1 })).ok).toBe(true);
+    const tracks = (await call('cd.tracks', { cdId: cd.id })).result.rows;
+    expect(tracks.map((t: { cdTrack: number }) => t.cdTrack)).toEqual([1, 3]);
+    expect((await call('cd.list')).result.cds[0]).toMatchObject({ title: 'Letné hity', tracks: 2 });
+    expect((await call('asset.setCd', { assetId: ids[0], cdId: 9999, track: 1 })).ok).toBe(false);
+    expect((await call('cd.delete', { id: cd.id })).ok).toBe(true);
+    expect((await call('asset.get', { assetId: ids[0] })).result.asset.cdId).toBeNull();
+  });
+
+  it('fáza 3: online metadáta, obal a text s ručným výberom polí', async () => {
+    const before = (await call('asset.get', { assetId: ids[2] })).result.asset;
+    const found = (await call('meta.lookup', { assetId: ids[2] })).result.candidates;
+    expect(found[0]).toMatchObject({ title: 'Skutočný názov', artist: 'Skutočný interpret', year: 2019, isrc: 'SKABC1900001' });
+    expect(calls.some((u) => u.includes('musicbrainz.org') && !u.includes('@'))).toBe(true);
+    const res = (await call('meta.apply', { assetId: ids[2], candidate: found[0], fields: ['title', 'year'], cover: true })).result;
+    expect(res.asset.title).toBe('Skutočný názov');
+    expect(res.asset.year).toBe(2019);
+    expect(res.asset.artist).toBe(before.artist); // nevybraté pole ostáva
+    expect(res.asset.hasCover).toBe(true);
+    expect(res.asset.mbRecordingId).toBe('rec-1');
+    const fresh = await new Client().connect(engine.port);
+    const token = (await fresh.login('david', '1234')) as unknown as { token: string };
+    const img = await fetch(`http://127.0.0.1:${engine.port}/cover/${ids[2]}`, { headers: { authorization: `Bearer ${token.token}` } });
+    expect(img.status).toBe(200);
+    expect(img.headers.get('content-type')).toBe('image/jpeg');
+    expect((await fetch(`http://127.0.0.1:${engine.port}/cover/${ids[2]}`)).status).toBe(401);
+    const ly = (await call('meta.lyrics', { assetId: ids[2] })).result;
+    expect(ly.found).toBe(true);
+    expect(ly.asset.lyrics).toContain('Druhý riadok');
+    // história eviduje zmenu z online zdroja
+    const h = (await call('history.query', { entity: 'asset', entityId: ids[2], field: 'title' })).result.rows;
+    expect(h[0].new_value).toBe('Skutočný názov');
+  });
+
+  it('fáza 3: nahrávanie, výpis vstupov a argumenty pre ffmpeg', async () => {
+    const win = parseDevices('win32', '[dshow @ 0000] "Microphone (USB)" (audio)\n[dshow @ 0000] "Camera" (video)\n[dshow @ 0000] "Line In (Card)" (audio)');
+    expect(win.map((d) => d.label)).toEqual(['Microphone (USB)', 'Line In (Card)']);
+    const mac = parseDevices('darwin', 'AVFoundation video devices:\n[0] FaceTime\nAVFoundation audio devices:\n[0] MacBook Mic\n[1] Scarlett');
+    expect(mac).toEqual([{ id: '0', label: 'MacBook Mic' }, { id: '1', label: 'Scarlett' }]);
+    expect(inputArgs('win32', 'Line In')).toEqual(['-f', 'dshow', '-i', 'audio=Line In']);
+    expect(inputArgs('darwin', '1')).toEqual(['-f', 'avfoundation', '-i', ':1']);
+    expect((await call('record.stop')).ok).toBe(false); // nič sa nenahráva
+    if (process.platform === 'win32' || process.platform === 'darwin') {
+      const b2 = await new Client().connect(engine.port);
+      await b2.login('david', '1234');
+      b2.send({ t: 'sub', topics: ['record'] });
+      await b2.wait((m) => m.t === 'snap' && m.topic === 'record');
+      expect((await call('record.start', { device: 'zariadenie-ktore-neexistuje' })).ok).toBe(true);
+      const failed = await b2.wait((m) => m.t === 'evt' && m.topic === 'record' && m.ops.some((o) => o.op === 'upsert' && (o as { row: { error?: string } }).row.error !== undefined), 10_000);
+      expect(failed.t).toBe('evt');
+      expect((await call('record.start', { device: 'zariadenie-ktore-neexistuje' })).ok).toBe(true); // po chybe sa dá začať znova
+      await call('record.stop').catch(() => undefined);
+    }
+  }, 30_000);
+
+  it('fáza 3: asistent nemôže nahrávať ani meniť katalóg, ale filter si uloží', async () => {
+    const asi = await new Client().connect(engine.port);
+    await asi.login('asistent', '4321');
+    expect(((await asi.cmd('cd.delete', { id: 1 })) as unknown as R).error?.code).toBe('FORBIDDEN');
+    expect(((await asi.cmd('category.delete', { id: 1 })) as unknown as R).error?.code).toBe('FORBIDDEN');
+    expect(((await asi.cmd('filter.save', { name: 'Môj', query: { field: 'kind', cmp: 'eq', value: 'jingle' } })) as unknown as R).ok).toBe(true);
   });
 });

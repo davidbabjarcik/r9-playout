@@ -1,4 +1,5 @@
 import { PROTOCOL_VERSION, type ClientMessage, type CommandArgsOf, type CommandName, type ServerMessage } from '@r9/protocol';
+import { refreshCatalog } from './catalog';
 import { applyOps, applySnapshot, recordSample, toast, useStore } from './store';
 
 const TOKEN_KEY = 'r9.token';
@@ -75,7 +76,8 @@ class Client {
         this.token = m.token;
         localStorage.setItem(TOKEN_KEY, m.token);
         useStore.setState({ user: m.user, conn: 'online', loginError: '' });
-        this.raw({ t: 'sub', topics: ['players', 'clock', 'jingles', 'asrun', 'playlist:1', 'library', 'users'] });
+        this.raw({ t: 'sub', topics: ['players', 'clock', 'jingles', 'asrun', 'playlist:1', 'library', 'users', 'record'] });
+        void refreshCatalog();
         void this.cmd('profile.list').then((r) => useStore.setState({ profiles: r.profiles })).catch(() => undefined);
         this.startSync();
         break;

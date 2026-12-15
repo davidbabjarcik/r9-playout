@@ -2,14 +2,15 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, rm, writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { ASSET_KINDS, EMPTY_MARKERS, type Asset, type AssetKind, type Markers } from '@r9/protocol';
+import { ASSET_KINDS, EMPTY_MARKERS, type Asset, type AssetKind, type FilterNode, type Markers } from '@r9/protocol';
 import type { Db, Row } from '../db/db';
 import { computePeaks, measureLoudness, probe } from '../media/ffmpeg';
 import type { SettingsService } from './settings';
+import { filterToSql } from './filters';
 
 const ASSET_COLUMNS = [
   'kind', 'title', 'artist', 'album', 'year', 'genre', 'isrc', 'composer', 'publisher',
-  'gain_db_manual', 'advertiser', 'ad_author', 'lyrics',
+  'gain_db_manual', 'advertiser', 'ad_author', 'lyrics', 'category_id',
 ] as const;
 
 const MARKER_COLUMNS = [
@@ -47,6 +48,9 @@ export function rowToAsset(r: Row): Asset {
     cdId: n(r.cd_id),
     cdTrack: n(r.cd_track),
     lyrics: String(r.lyrics),
+    categoryId: n(r.category_id),
+    hasCover: String(r.cover_path ?? '') !== '',
+    mbRecordingId: String(r.mb_recording_id ?? ''),
     addedAt: Number(r.added_at),
     updatedAt: Number(r.updated_at),
     markers: {
@@ -90,7 +94,7 @@ export class LibraryService {
     return a;
   }
 
-  list(opts: { q?: string; kind?: AssetKind; limit?: number; offset?: number } = {}): { rows: Asset[]; total: number } {
+  list(opts: { q?: string; kind?: AssetKind; filter?: FilterNode; limit?: number; offset?: number } = {}): { rows: Asset[]; total: number } {
     const where: string[] = [];
     const params: (string | number)[] = [];
     if (opts.kind) { where.push('a.kind = ?'); params.push(opts.kind); }
@@ -100,6 +104,10 @@ export class LibraryService {
         const like = `%${word.replace(/[\\%_]/g, '\\$&')}%`;
         params.push(like, like, like);
       }
+    }
+    if (opts.filter) {
+      const f = filterToSql(opts.filter);
+      if (f.sql) { where.push(f.sql); params.push(...f.params); }
     }
     const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
     const total = Number(this.db.get<{ c: number }>(`SELECT COUNT(*) c FROM assets a ${w}`, ...params)?.c ?? 0);
@@ -236,6 +244,7 @@ export class LibraryService {
       this.db.logChange(userId, 'asset', id, 'delete', null, `${a.artist} - ${a.title}`, null);
     });
     if (file) await rm(file, { force: true });
+    await rm(path.join(this.coversDir, `${id}.jpg`), { force: true });
     await rm(path.join(this.peaksDir, `${id}.bin`), { force: true });
     this.onChange(null, id);
   }
@@ -243,6 +252,27 @@ export class LibraryService {
   filePath(id: number): string | null {
     const r = this.db.get<{ file_path: string }>('SELECT file_path FROM assets WHERE id = ?', id);
     return r && r.file_path ? path.join(this.dataDir, r.file_path) : null;
+  }
+
+  get coversDir() { return path.join(this.dataDir, 'covers'); }
+
+  coverPath(id: number): string | null {
+    const r = this.db.get<{ cover_path: string }>('SELECT cover_path FROM assets WHERE id = ?', id);
+    return r && r.cover_path ? path.join(this.dataDir, r.cover_path) : null;
+  }
+
+  async setCover(id: number, data: Buffer, userId: number | null): Promise<Asset> {
+    this.require(id);
+    await mkdir(this.coversDir, { recursive: true });
+    const rel = path.join('covers', `${id}.jpg`);
+    await writeFile(path.join(this.dataDir, rel), data);
+    this.db.tx(() => {
+      this.db.run('UPDATE assets SET cover_path = ?, updated_at = ? WHERE id = ?', rel, Date.now(), id);
+      this.db.logChange(userId, 'asset', id, 'update', 'cover', null, 'obal');
+    });
+    const a = this.require(id);
+    this.onChange(a);
+    return a;
   }
 
   async peaks(id: number): Promise<Buffer | null> {

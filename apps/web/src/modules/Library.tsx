@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ASSET_KINDS, ASSET_KIND_LABELS, type Asset, type AssetKind, type Markers } from '@r9/protocol';
+import { ASSET_KINDS, ASSET_KIND_LABELS, type Asset, type AssetKind, type FilterNode, type Markers } from '@r9/protocol';
 import { client } from '../net/client';
 import { toast, useStore } from '../net/store';
 import { formatMs } from '../ui/format';
 import { invalidatePeaks } from '../ui/peaks';
 import { preview } from '../ui/preview';
 import { TimeField } from '../ui/TimeField';
+import { AssetExtras } from './AssetExtras';
+import { LibraryFilters } from './LibraryFilters';
+import { Recorder } from './Recorder';
 import { Wave, type View, type WaveMarker, type WaveRegion } from '../ui/Wave';
 
 interface ImportRow { name: string; state: 'wait' | 'run' | 'ok' | 'err'; msg?: string }
@@ -19,12 +22,15 @@ export function Library() {
   const [imports, setImports] = useState<ImportRow[]>([]);
   const [importKind, setImportKind] = useState<AssetKind>('song');
   const [over, setOver] = useState(false);
+  const [filter, setFilter] = useState<FilterNode | undefined>(undefined);
+  const categories = useStore((s) => s.categories);
+  const cds = useStore((s) => s.cds);
   const version = useStore((s) => s.libraryVersion);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(() => {
-    void client.cmd('asset.list', { q, kind: kind || undefined, limit: 500 }).then((r) => { setRows(r.rows); setTotal(r.total); }).catch(() => {});
-  }, [q, kind]);
+    void client.cmd('asset.list', { q, kind: kind || undefined, filter, limit: 500 }).then((r) => { setRows(r.rows); setTotal(r.total); }).catch(() => {});
+  }, [q, kind, filter]);
   useEffect(() => { const t = setTimeout(refresh, 150); return () => clearTimeout(t); }, [refresh, version]);
 
   const upload = async (files: File[]) => {
@@ -64,6 +70,8 @@ export function Library() {
           </select>
           <span className="muted">{total} položiek</span>
         </div>
+        <LibraryFilters onChange={setFilter} />
+        <Recorder />
         <div className="toolbar">
           <div
             className="drop"
@@ -91,7 +99,7 @@ export function Library() {
         )}
         <div className="pane-body">
           <table className="table">
-            <thead><tr><th>Typ</th><th>Interpret</th><th>Názov</th><th>Album</th><th className="num">Dĺžka</th><th className="num">Bitrate</th><th className="num">LUFS</th></tr></thead>
+            <thead><tr><th>Typ</th><th>Interpret</th><th>Názov</th><th>Album</th><th className="num">Dĺžka</th><th className="num">Bitrate</th><th>Kategória</th><th>CD</th><th className="num">LUFS</th></tr></thead>
             <tbody>
               {rows.map((a) => (
                 <tr key={a.id} className="row" data-sel={a.id === selected} onClick={() => setSelected(a.id)}>
@@ -101,10 +109,12 @@ export function Library() {
                   <td className="cell-title">{a.album}</td>
                   <td className="num mono">{formatMs(a.durationMs)}</td>
                   <td className={`num mono ${a.bitrateKbps != null && a.bitrateKbps < 128 ? 'warn-text' : ''}`}>{a.bitrateKbps ?? ''}</td>
+                  <td>{categories.find((c) => c.id === a.categoryId)?.name ?? ''}</td>
+                  <td className="cell-title">{a.cdId != null ? `${cds.find((c) => c.id === a.cdId)?.title ?? ''}${a.cdTrack ? `, ${a.cdTrack}.` : ''}` : ''}</td>
                   <td className="num mono">{a.loudnessLufs?.toFixed(1) ?? ''}</td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: '2rem 1rem' }}>V knižnici zatiaľ nič nie je. Pusti sem súbory alebo použi Vybrať súbory.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={9} className="muted" style={{ padding: '2rem 1rem' }}>V knižnici zatiaľ nič nie je. Pusti sem súbory alebo použi Vybrať súbory.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -138,6 +148,15 @@ function AssetEditor({ asset: initial, onDeleted }: { asset: Asset; onDeleted: (
     adAuthor: initial.adAuthor, lyrics: initial.lyrics, year: initial.year == null ? '' : String(initial.year),
     gainDbManual: initial.gainDbManual == null ? '' : String(initial.gainDbManual),
   });
+  // po zmene zvonku (online údaje, kategória, CD) sa polia formulára načítajú nanovo
+  useEffect(() => {
+    setMeta({
+      kind: asset.kind, title: asset.title, artist: asset.artist, album: asset.album, genre: asset.genre,
+      isrc: asset.isrc, composer: asset.composer, publisher: asset.publisher, advertiser: asset.advertiser,
+      adAuthor: asset.adAuthor, lyrics: asset.lyrics, year: asset.year == null ? '' : String(asset.year),
+      gainDbManual: asset.gainDbManual == null ? '' : String(asset.gainDbManual),
+    });
+  }, [asset]);
   const [m, setM] = useState<Markers>(initial.markers);
   const [cursor, setCursor] = useState(initial.markers.cueInMs);
   const [view, setView] = useState<View>({ startMs: 0, spanMs: Math.max(1, initial.durationMs) });
@@ -267,6 +286,11 @@ function AssetEditor({ asset: initial, onDeleted }: { asset: Asset; onDeleted: (
           {dirtyMarkers && <span className="warn-text">Najprv ulož značky</span>}
         </div>
       </div>
+
+      <AssetExtras
+        asset={asset} cursor={cursor} onAsset={setAsset}
+        play={(from, opts) => play(from, opts)}
+      />
 
       <div style={{ display: 'grid', gap: 10 }}>
         <h3>Údaje</h3>

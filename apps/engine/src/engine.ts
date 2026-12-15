@@ -7,6 +7,9 @@ import { Db } from './db/db';
 import { AuthService } from './server/auth';
 import { HttpServer } from './server/http';
 import { Hub } from './server/hub';
+import { CatalogService } from './services/catalog';
+import { MetadataService, type FetchFn } from './services/metadata';
+import { RecorderService } from './services/recorder';
 import { AsRunService } from './services/asrun';
 import { JingleService } from './services/jingles';
 import { LibraryService } from './services/library';
@@ -23,6 +26,8 @@ export interface EngineOptions {
   host?: string;
   webRoot?: string | null;
   bridge: AudioBridge;
+  /** Na testy: náhrada za sieťové volania služieb metadát. */
+  fetch?: FetchFn;
 }
 
 export class Engine {
@@ -37,6 +42,9 @@ export class Engine {
   readonly players: PlayersService;
   readonly auth: AuthService;
   readonly presence: PresenceService;
+  readonly catalog: CatalogService;
+  readonly metadata: MetadataService;
+  readonly recorder: RecorderService;
   readonly profiles: ProfileService;
   readonly http: HttpServer;
   readonly internalToken = randomBytes(24).toString('hex');
@@ -55,6 +63,9 @@ export class Engine {
     this.auth = new AuthService(this.db);
     this.presence = new PresenceService((t, ops) => this.hub.publish(t, ops));
     this.profiles = new ProfileService(this.db);
+    this.catalog = new CatalogService(this.db);
+    this.metadata = new MetadataService(opts.fetch);
+    this.recorder = new RecorderService(this.library, opts.dataDir, (t, ops) => this.hub.publish(t, ops));
     this.http = new HttpServer(this, opts.webRoot ?? null);
     this.players = new PlayersService({
       bridge: opts.bridge,
@@ -77,6 +88,7 @@ export class Engine {
     hub.registerSnapshot((t) => t === Topics.jingles, () => ({ jinglePage: jingles.pages(), jingleButton: jingles.buttons() }));
     hub.registerSnapshot((t) => t === Topics.asrun, () => ({ asrun: asrun.list(200) }));
     hub.registerSnapshot((t) => t === Topics.library, () => ({}));
+    hub.registerSnapshot((t) => t === Topics.record, () => ({ recording: [this.recorder.state()] }));
     hub.registerSnapshot((t) => t === Topics.users, () => ({ presence: this.presence.list() }));
     hub.registerSnapshot((t) => /^playlist:\d+$/.test(t), (t) => ({ item: players.itemsView(Number(t.slice(9))) }));
 
@@ -103,6 +115,7 @@ export class Engine {
 
   stop() {
     this.players.dispose();
+    this.recorder.dispose();
     this.http.close();
     this.db.close();
   }

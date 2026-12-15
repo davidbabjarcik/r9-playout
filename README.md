@@ -2,7 +2,7 @@
 
 <img src="resources/logo.svg" alt="R9 Playout" width="96">
 
-Vysielací systém pre študentské Rádio 9 (rádioklub TUKE). Obsahuje knižnicu, vysielanie, hudobné plánovanie a programové plánovanie. Hotová je **fáza 1** (engine, knižnica, vysielanie) a **fáza 2** (viac klientov, používatelia a roly, história zmien, dokovanie a profily rozloženia). Ostatné fázy sú v `docs/ZADANIE.md`.
+Vysielací systém pre študentské Rádio 9 (rádioklub TUKE). Obsahuje knižnicu, vysielanie, hudobné plánovanie a programové plánovanie. Hotová je **fáza 1** (engine, knižnica, vysielanie) **fáza 2** (viac klientov, používatelia a roly, história zmien, dokovanie a profily rozloženia) a **fáza 3** (zvyšok knižnice: filtre, online metadáta, katalóg, nahrávanie). Ostatné fázy sú v `docs/ZADANIE.md`.
 
 ![Vysielanie](docs/screenshots/vysielanie.png)
 
@@ -75,6 +75,20 @@ Overené v Electrone na Windows: zoznam výstupných zariadení, dekódovanie, �
 
 Profil rozloženia sa ukladá na serveri pre každého používateľa. Obrazovka pre televízor je pohľad iba na čítanie: čas, čo hrá, odpočet a ďalšie položky. Otvorí sa tlačidlom `Obrazovka pre TV` alebo adresou `http://<adresa enginu>:8650/#/tv` a prihlási sa raz.
 
+## Fáza 3
+
+| Oblasť | Stav |
+| --- | --- |
+| Filtre nad knižnicou (AND a OR, polia vrátane „kto naposledy menil intro“), hotové a uložené filtre, zdieľanie | hotové |
+| Online metadáta z MusicBrainz s ručným výberom polí, obal z Cover Art Archive, text z lyrics.ovh | hotové, testované s náhradou siete, na živú sieť neskúšané |
+| Kategórie, viac hookov na skladbu, linky („po tejto skladbe vždy zahrať“ sa pri zaradení do playlistu vloží samo) | hotové |
+| Katalóg CD: na ktorom disku je ktorá skladba, polica, čiarový kód | hotové |
+| Nahrávanie zo vstupu zvukovej karty cez ffmpeg (Windows, macOS) | hotové, skúšané na Windows |
+| Rozpoznanie skladby odtlačkom (AcoustID) | nie je, vyžaduje kľúč a program `fpcalc` |
+| Grabovanie CD | nie je (v zadaní nízka priorita) |
+
+Na internet sa pri online údajoch posiela iba interpret a názov skladby a len po kliknutí na tlačidlo.
+
 ## Odchýlky od návrhu
 
 - npm workspaces namiesto pnpm.
@@ -90,5 +104,11 @@ Profil rozloženia sa ukladá na serveri pre každého používateľa. Obrazovka
 | História | Používatelia |
 | --- | --- |
 | ![História](docs/screenshots/historia.png) | ![Používatelia](docs/screenshots/pouzivatelia.png) |
+
+| Editor s katalógom a hookmi | Filter v knižnici |
+| --- | --- |
+| ![Editor](docs/screenshots/kniznica-katalog.png) | ![Filter](docs/screenshots/kniznica-filter.png) |
+
+![Katalóg CD](docs/screenshots/katalog.png)
 
 ![Obrazovka pre televízor](docs/screenshots/tv.png)

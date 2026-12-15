@@ -307,3 +307,25 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 .dock-body .player-actions { flex-wrap: wrap; }
 .dock-body .player-title .t { overflow-wrap: anywhere; }
 .dock-body .players { overflow: auto; }
+
+/* ---------- Knižnica: filtre, nahrávanie, katalóg ---------- */
+.filters-box, .recorder { border-bottom: 1px solid var(--line); }
+.filter-editor { display: grid; gap: 0.6rem; padding: 0.6rem 0.75rem 0.9rem; background: var(--surface-2); }
+.filter-row select { max-width: 16rem; }
+.rec-time { color: var(--err); font-weight: 700; }
+.extras { display: grid; gap: 1rem; }
+.extras h4 { margin: 0; font-size: var(--fs-m); color: var(--text-2); }
+.subsection { display: grid; gap: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+.hook-row { flex-wrap: wrap; }
+.cover-row { display: flex; gap: 1rem; align-items: start; }
+.cover { border-radius: 0.4rem; object-fit: cover; background: var(--surface-3); }
+.cands { display: grid; gap: 0.4rem; }
+.two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; }
+.grid-label { display: grid; gap: 0.25rem; color: var(--text-2); }
+.swatch { display: inline-block; width: 1.2rem; height: 1.2rem; border-radius: 0.25rem; vertical-align: middle; border: 1px solid var(--line); }
+.tbl .row { cursor: pointer; }
+.tbl .row[data-sel='true'] td { background: var(--sel-bg); }
+.num { text-align: right; }
+.filter-editor select { width: auto; max-width: 100%; }
+.filter-editor label.inline { white-space: nowrap; }
+.filter-editor input[type='checkbox'] { width: auto; }
