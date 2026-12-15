@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ROLE_LABELS } from '@r9/protocol';
+import { ROLE_LABELS, roleIn } from '@r9/protocol';
 import { client } from './net/client';
 import { useStore } from './net/store';
 import { Login } from './modules/Login';
@@ -7,12 +7,17 @@ import { OnAir } from './modules/OnAir';
 import { Library } from './modules/Library';
 import { SettingsView } from './modules/Settings';
 import { AsRunView } from './modules/AsRun';
+import { Tv } from './modules/Tv';
+import { UsersView } from './modules/Users';
+import { HistoryView } from './modules/History';
 
-type Tab = 'onair' | 'library' | 'asrun' | 'settings';
+type Tab = 'onair' | 'library' | 'asrun' | 'history' | 'users' | 'settings';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'onair', label: 'Vysielanie' },
   { id: 'library', label: 'Knižnica' },
   { id: 'asrun', label: 'As-run' },
+  { id: 'history', label: 'História' },
+  { id: 'users', label: 'Používatelia' },
   { id: 'settings', label: 'Nastavenia' },
 ];
 
@@ -30,13 +35,14 @@ export function App() {
 
   if (conn === 'connecting' && !user) return <div className="login"><p className="muted">Pripájam sa k enginu...</p></div>;
   if (conn === 'login' || !user) return <Login />;
+  if (location.hash === '#/tv') return <Tv />;
 
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">R9 Playout</div>
+        <div className="brand"><img src="/favicon.svg" alt="" width="28" height="28" />R9 Playout</div>
         <nav className="tabs" role="tablist">
-          {TABS.map((t) => (
+          {TABS.filter((t) => t.id !== 'history' || roleIn(user.role, 'history')).map((t) => (
             <button key={t.id} className="tab" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>
           ))}
         </nav>
@@ -46,12 +52,15 @@ export function App() {
         </div>
         <div className="onair" data-on={clock?.onAir ?? false}>{clock?.onAir ? 'ON AIR' : 'MIMO VYSIELANIA'}</div>
         <div className="user">{user.name}, {ROLE_LABELS[user.role]}</div>
+        <a className="btn small" href="/#/tv" target="_blank" rel="noreferrer">Obrazovka pre TV</a>
         <button className="btn small" onClick={() => client.logout()}>Odhlásiť</button>
       </header>
       <main style={{ minHeight: 0 }}>
         {tab === 'onair' && <OnAir />}
         {tab === 'library' && <Library />}
         {tab === 'asrun' && <AsRunView />}
+        {tab === 'history' && <HistoryView />}
+        {tab === 'users' && <UsersView />}
         {tab === 'settings' && <SettingsView />}
       </main>
       {toast && <div className="toast" data-kind={toast.kind} role="alert">{toast.text}</div>}

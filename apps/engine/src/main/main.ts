@@ -62,6 +62,7 @@ async function boot() {
   main = new BrowserWindow({
     width: 1600, height: 960, minWidth: 1100, minHeight: 700,
     backgroundColor: '#1c1d20', title: 'R9 Playout', autoHideMenuBar: true,
+    icon: path.join(__dirname, '..', '..', '..', 'resources', 'icon.png'),
   });
   await main.loadURL(`http://localhost:${port}/`);
   main.on('close', (e) => {

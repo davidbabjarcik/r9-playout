@@ -31,7 +31,7 @@ p { margin: 0; }
   border-bottom: 1px solid var(--line);
   min-height: 3.5rem;
 }
-.brand { font-weight: 700; font-size: var(--fs-l); margin-right: 0.5rem; white-space: nowrap; }
+.brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 700; font-size: var(--fs-l); margin-right: 0.5rem; white-space: nowrap; }
 .tabs { display: flex; gap: 0.25rem; }
 .tab {
   min-height: var(--touch); padding: 0 1rem; border: 0; border-radius: var(--radius);
@@ -213,3 +213,97 @@ label { display: grid; gap: 0.3rem; color: var(--text-2); font-size: var(--fs-s)
   .remain { font-size: 2.8rem; }
   .players { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---------- Obrazovka pre televízor ---------- */
+.tv {
+  height: 100svh; height: 100dvh; display: grid; background: var(--bg);
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 1px; background: var(--line);
+}
+.tv-top { grid-column: 1 / 3; display: flex; align-items: center; gap: 2rem; padding: 1.5vh 3vw; background: var(--surface); }
+.tv-brand { display: flex; align-items: center; gap: 1rem; font-weight: 700; font-size: 3.4vh; }
+.tv-brand img { width: 6vh; height: 6vh; }
+.tv-onair { font-weight: 700; font-size: 3.4vh; padding: 0.6vh 1.6vw; border-radius: var(--radius); background: var(--surface-3); color: var(--text-2); }
+.tv-onair[data-on='true'] { background: var(--err-strong); color: #fff; }
+.tv-clock { margin-left: auto; text-align: right; }
+.tv-time { font: 700 11vh/1 var(--font-mono); font-variant-numeric: tabular-nums; font-feature-settings: 'zero' 1; }
+.tv-date { font-size: 3vh; color: var(--text-2); }
+.tv-now { background: var(--play-bg); padding: 4vh 3vw; display: grid; grid-template-rows: auto auto auto 1fr auto; align-content: start; gap: 1.5vh; min-width: 0; }
+.tv-now[data-ending='true'] { background: var(--end-bg); }
+.tv-now[data-idle='true'] { background: var(--surface); }
+.tv-state { font-size: 4vh; font-weight: 700; color: var(--play); }
+.tv-now[data-ending='true'] .tv-state { color: var(--end); }
+.tv-now[data-idle='true'] .tv-state { color: var(--text-3); }
+.tv-title { font-size: 9vh; font-weight: 700; line-height: 1.08; overflow-wrap: anywhere; }
+.tv-artist { font-size: 5.5vh; color: var(--text-2); overflow-wrap: anywhere; }
+.tv-remain { align-self: end; font: 700 24vh/1 var(--font-mono); font-variant-numeric: tabular-nums; font-feature-settings: 'zero' 1; }
+.tv-bar { height: 2.2vh; background: var(--surface); border-radius: 0.4vh; overflow: hidden; }
+.tv-bar > div { height: 100%; background: var(--play-strong); }
+.tv-now[data-ending='true'] .tv-bar > div { background: var(--end-strong); }
+.tv-next { background: var(--surface); padding: 3vh 2.5vw; display: flex; flex-direction: column; gap: 1.5vh; min-width: 0; }
+.tv-next h2 { margin: 0; font-size: 3.6vh; color: var(--text-2); }
+.tv-next ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.2vh; }
+.tv-next li { display: grid; grid-template-columns: auto 1fr auto; gap: 1.5vw; align-items: baseline; padding: 1.2vh 0; border-bottom: 1px solid var(--line); font-size: 3.4vh; }
+.tv-when { font-family: var(--font-mono); font-feature-settings: 'zero' 1; color: var(--text-2); }
+.tv-what { min-width: 0; overflow-wrap: anywhere; }
+.tv-kind { font-size: 2.6vh; color: var(--text-2); background: var(--surface-3); padding: 0.3vh 0.8vw; border-radius: 0.4rem; }
+.tv-empty { font-size: 3.4vh; color: var(--text-3); }
+.tv-fixed { margin-top: auto; font-size: 4.6vh; font-weight: 700; min-height: 6vh; }
+.tv-fixed[data-urgent='true'] { color: var(--end); }
+
+/* ---------- Dokovanie ---------- */
+.onair-dock { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.dock-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.4rem 0.75rem; background: var(--surface); border-bottom: 1px solid var(--line); }
+.dock-toolbar .inline { display: flex; align-items: center; gap: 0.5rem; color: var(--text-2); }
+.dock-host { flex: 1; min-height: 0; }
+.dock-body { height: 100%; min-height: 0; background: var(--surface); display: flex; flex-direction: column; }
+.dock-body > * { min-height: 0; }
+.dock-scroll { overflow: auto; }
+.dock-body .players { grid-column: auto; flex: 1; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.dock-body .playlist { grid-column: auto; grid-row: auto; flex: 1; min-height: 0; }
+.dockview-theme-r9 {
+  --dv-group-view-background-color: var(--surface);
+  --dv-tabs-and-actions-container-background-color: var(--surface-2);
+  --dv-tabs-and-actions-container-height: 2.5rem;
+  --dv-tabs-and-actions-container-font-size: var(--fs-m);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--surface);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--surface-2);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--surface);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--surface-2);
+  --dv-activegroup-visiblepanel-tab-color: var(--text);
+  --dv-activegroup-hiddenpanel-tab-color: var(--text-2);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--text-2);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--text-3);
+  --dv-separator-border: var(--line);
+  --dv-paneview-header-border-color: var(--line);
+  --dv-tab-divider-color: var(--line);
+  --dv-drag-over-background-color: oklch(0.55 0.14 250 / 0.3);
+  --dv-drag-over-border-color: var(--accent);
+  --dv-icon-hover-background-color: var(--surface-3);
+  --dv-background-color: var(--bg);
+  --dv-active-sash-color: var(--accent);
+}
+.login h1 { display: flex; align-items: center; gap: 0.75rem; }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+
+/* ---------- Stránky: používatelia a história ---------- */
+.page { height: 100%; overflow: auto; padding: 1rem 1.25rem; display: grid; gap: 1rem; align-content: start; max-width: 64rem; }
+.page.wide { max-width: none; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.25rem; display: grid; gap: 0.75rem; }
+.panel h2, .panel h3 { margin: 0; }
+.row-form { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; }
+.row-form label, .filters label { display: grid; gap: 0.25rem; color: var(--text-2); }
+.filters { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; }
+.tbl { width: 100%; border-collapse: collapse; }
+.tbl th { text-align: left; color: var(--text-2); font-weight: 600; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); }
+.tbl td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.tbl tr[data-off='true'] td { color: var(--text-3); }
+.tbl .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.tbl .old { color: var(--text-3); }
+.mono { font-family: var(--font-mono); font-feature-settings: 'zero' 1; }
+.inline { display: flex; gap: 0.5rem; align-items: center; }
+.dock-body .players { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.dock-body .player-actions { flex-wrap: wrap; }
+.dock-body .player-title .t { overflow-wrap: anywhere; }
+.dock-body .players { overflow: auto; }

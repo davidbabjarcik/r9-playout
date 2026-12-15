@@ -173,4 +173,80 @@ describe('engine', () => {
     const snap = [...b.msgs].reverse().find((m) => m.t === 'snap' && m.topic === 'players') as unknown as { rows: { player: { id: string; itemId: number | null }[] } };
     expect(snap.rows.player.find((p) => p.id === 'C')?.itemId).toBe(i2);
   });
+
+  it('fáza 2: používatelia, roly a zablokovanie platia hneď', async () => {
+    expect((await a.cmd('user.create', { name: 'jozo', pin: '1111', role: 'host' })).ok).toBe(true);
+    expect((await a.cmd('user.create', { name: 'Jozo', pin: '2222', role: 'host' })).ok).toBe(false); // meno sa nerozlišuje podľa veľkosti písmen
+    expect((await a.cmd('user.create', { name: 'zly', pin: '12', role: 'host' })).ok).toBe(false);
+    const j = await new Client().connect(engine.port);
+    expect((await j.login('jozo', '1111')).t).toBe('welcome');
+    expect((await j.cmd('user.list')).ok).toBe(false);
+    expect(((await j.cmd('history.query')) as { error: { code: string } }).error.code).toBe('FORBIDDEN');
+    const users = ((await a.cmd('user.list')) as unknown as { result: { users: { id: number; name: string }[] } }).result.users;
+    const jozoId = users.find((u) => u.name === 'jozo')!.id;
+    // zmena roly sa prejaví na existujúcom spojení bez nového prihlásenia
+    expect((await a.cmd('user.update', { userId: jozoId, patch: { role: 'music_director' } })).ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 50));
+    const j2 = await new Client().connect(engine.port);
+    expect((await j2.login('jozo', '1111')).t).toBe('welcome');
+    expect((await j2.cmd('history.query', { user: 'david' })).ok).toBe(true);
+    // zablokovanie odpojí spojenia a zruší prihlásenie
+    expect((await a.cmd('user.update', { userId: jozoId, patch: { active: false } })).ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(j2.ws.readyState).not.toBe(1);
+    const j3 = await new Client().connect(engine.port);
+    expect((await j3.login('jozo', '1111')).t).toBe('authfail');
+  });
+
+  it('fáza 2: posledného administrátora nejde zrušiť', async () => {
+    const users = ((await a.cmd('user.list')) as unknown as { result: { users: { id: number; name: string; role: string }[] } }).result.users;
+    const me = users.find((u) => u.name === 'david')!;
+    const r = await a.cmd('user.update', { userId: me.id, patch: { role: 'host' } });
+    expect(r.ok).toBe(false);
+    expect((r as { error: { code: string } }).error.code).toBe('CONFLICT');
+    expect((await a.cmd('user.update', { userId: me.id, patch: { active: false } })).ok).toBe(false);
+  });
+
+  it('fáza 2: zmena vlastného PIN-u vyžaduje starý PIN', async () => {
+    expect((await a.cmd('user.setPin', { pin: '5555', oldPin: '0000' })).ok).toBe(false);
+    const ok = (await a.cmd('user.setPin', { pin: '5555', oldPin: '1234' })) as unknown as { ok: boolean; result: { token: string } };
+    expect(ok.ok).toBe(true);
+    expect(ok.result.token).toHaveLength(64);
+    const c = await new Client().connect(engine.port);
+    expect((await c.login('david', '1234')).t).toBe('authfail');
+    const d = await new Client().connect(engine.port);
+    expect((await d.login('david', '5555')).t).toBe('welcome');
+    await d.cmd('user.setPin', { pin: '1234', oldPin: '5555' });
+  });
+
+  it('fáza 2: prítomnosť klientov a história podľa používateľa', async () => {
+    const c = await new Client().connect(engine.port);
+    expect((await c.login('david', '1234')).t).toBe('welcome');
+    c.send({ t: 'sub', topics: ['users'] });
+    const snap = (await c.wait((m) => m.t === 'snap' && m.topic === 'users')) as unknown as { rows: { presence: { name: string }[] } };
+    expect(snap.rows.presence.some((p) => p.name === 'david')).toBe(true);
+    const e = await new Client().connect(engine.port);
+    await e.login('david', '1234');
+    const evt = await c.wait((m) => m.t === 'evt' && m.topic === 'users' && m.ops.some((o) => o.op === 'upsert'));
+    expect(evt.t).toBe('evt');
+    const h = (await a.cmd('history.query', { entity: 'user', user: 'david' })) as unknown as { result: { rows: { user: string; action: string }[] } };
+    expect(h.result.rows.length).toBeGreaterThan(0);
+    expect(h.result.rows.every((r) => r.user === 'david')).toBe(true);
+  });
+
+  it('fáza 2: profily rozloženia má každý používateľ vlastné', async () => {
+    const layout = { grid: { root: { type: 'leaf' } }, panels: {} };
+    const saved = (await a.cmd('profile.save', { name: 'Televízor', layout })) as unknown as { ok: boolean; result: { profile: { id: number } } };
+    expect(saved.ok).toBe(true);
+    expect((await a.cmd('profile.save', { name: 'Televízor', layout })).ok).toBe(false);
+    expect((await a.cmd('profile.activate', { id: saved.result.profile.id })).ok).toBe(true);
+    const list = (await a.cmd('profile.list')) as unknown as { result: { profiles: { name: string; active: boolean; layout: unknown }[] } };
+    expect(list.result.profiles[0]).toMatchObject({ name: 'Televízor', active: true, layout });
+    const asi = await new Client().connect(engine.port);
+    await asi.login('asistent', '4321');
+    const other = (await asi.cmd('profile.list')) as unknown as { result: { profiles: unknown[] } };
+    expect(other.result.profiles).toHaveLength(0);
+    expect((await asi.cmd('profile.delete', { id: saved.result.profile.id })).ok).toBe(false);
+    expect((await a.cmd('profile.delete', { id: saved.result.profile.id })).ok).toBe(true);
+  });
 });

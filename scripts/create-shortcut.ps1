@@ -9,6 +9,7 @@ $s = $sh.CreateShortcut($lnk)
 $s.TargetPath = $electron
 $s.Arguments = '"' + (Join-Path $root 'apps\engine') + '"'
 $s.WorkingDirectory = $root
+$s.IconLocation = (Join-Path $root 'resources\icon.ico')
 $s.Description = 'Vysielací systém Rádia 9'
 $s.Save()
 Write-Host "Odkaz vytvorený: $lnk"

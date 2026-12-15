@@ -10,7 +10,7 @@ export function Login() {
   return (
     <div className="login">
       <form onSubmit={(e) => { e.preventDefault(); client.login(name, pin); }}>
-        <h1>R9 Playout</h1>
+        <h1><img src="/favicon.svg" alt="" width="40" height="40" /> R9 Playout</h1>
         {needsSetup && <p className="warn-text">Prvé spustenie: zvoľ meno a PIN administrátora. Tento účet bude spravovať ostatných.</p>}
         <label>Meno
           <input type="text" value={name} onChange={(e) => setName(e.target.value)} autoFocus autoComplete="username" />

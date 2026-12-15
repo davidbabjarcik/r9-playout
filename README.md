@@ -1,6 +1,8 @@
 # R9 Playout
 
-Vysielací systém pre študentské Rádio 9 (rádioklub TUKE). Obsahuje knižnicu, vysielanie, hudobné plánovanie a programové plánovanie. Zatiaľ je hotová **fáza 1**: engine, knižnica a vysielanie. Ostatné fázy sú v `docs/ZADANIE.md`.
+<img src="resources/logo.svg" alt="R9 Playout" width="96">
+
+Vysielací systém pre študentské Rádio 9 (rádioklub TUKE). Obsahuje knižnicu, vysielanie, hudobné plánovanie a programové plánovanie. Hotová je **fáza 1** (engine, knižnica, vysielanie) a **fáza 2** (viac klientov, používatelia a roly, história zmien, dokovanie a profily rozloženia). Ostatné fázy sú v `docs/ZADANIE.md`.
 
 ![Vysielanie](docs/screenshots/vysielanie.png)
 
@@ -55,10 +57,23 @@ npm run typecheck
 | Vysielanie: 4 prehrávače, playlist, prechody, jingle panel, hodiny | hotové |
 | Fader start cez MIDI | hotové, overené bez hardvéru (zariadenie `DB-PC` sa nájde, ovládanie faderom nebolo skúšané) |
 | As-run, now playing | hotové |
-| Používatelia a história zmien | základ hotový, správa používateľov a okno histórie prídu vo fáze 2 |
-| Dokovanie a profily | fáza 2 |
 
 Overené v Electrone na Windows: zoznam výstupných zariadení, dekódovanie, štart a koniec skladby, zreťazenie dvoch položiek s odchýlkou niekoľko milisekúnd. Latenciu MIDI štartu pod 20 ms treba zmerať na štúdiovej zostave s reálnym faderom.
+
+## Fáza 2
+
+| Oblasť | Stav |
+| --- | --- |
+| Používatelia a roly (administrátor, hudobný dramaturg, programový redaktor, moderátor, hlásateľ správ, asistent) | hotové |
+| Rola a zablokovanie platia hneď na otvorenom spojení, posledného administrátora nejde zrušiť | hotové |
+| Zmena PIN-u (vlastný so starým PIN-om, cudzí iba administrátor) | hotové |
+| História zmien s filtrom (čo, kto, pole, od dňa) | hotové |
+| Viac klientov naraz, zoznam pripojených | hotové |
+| Dokovanie panelov, profily rozloženia na používateľa | hotové |
+| Panel do samostatného okna (druhý monitor) | hotové, skúšané len v prehliadači |
+| Obrazovka pre televízor (`/#/tv`) | hotové |
+
+Profil rozloženia sa ukladá na serveri pre každého používateľa. Obrazovka pre televízor je pohľad iba na čítanie: čas, čo hrá, odpočet a ďalšie položky. Otvorí sa tlačidlom `Obrazovka pre TV` alebo adresou `http://<adresa enginu>:8650/#/tv` a prihlási sa raz.
 
 ## Odchýlky od návrhu
 
@@ -71,3 +86,9 @@ Overené v Electrone na Windows: zoznam výstupných zariadení, dekódovanie, �
 | Knižnica | Nastavenia |
 | --- | --- |
 | ![Knižnica](docs/screenshots/kniznica.png) | ![Nastavenia](docs/screenshots/nastavenia.png) |
+
+| História | Používatelia |
+| --- | --- |
+| ![História](docs/screenshots/historia.png) | ![Používatelia](docs/screenshots/pouzivatelia.png) |
+
+![Obrazovka pre televízor](docs/screenshots/tv.png)

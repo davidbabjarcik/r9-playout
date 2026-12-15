@@ -3,7 +3,7 @@ import { estimateOffset, type SyncSample } from '@r9/core';
 import {
   PLAYER_IDS,
   type AsRunEntry, type ClockState, type JingleButton, type JinglePage, type Op, type PlayerId, type PlayerState,
-  type PlaylistItem, type UserInfo,
+  type PlaylistItem, type Presence, type Profile, type UserInfo,
 } from '@r9/protocol';
 
 export type ConnState = 'connecting' | 'login' | 'online' | 'offline';
@@ -22,6 +22,9 @@ interface State {
   buttons: JingleButton[];
   asrun: AsRunEntry[];
   libraryVersion: number;
+  presence: Presence[];
+  profiles: Profile[];
+  selectedItemId: number | null;
   toast: { text: string; kind: 'err' | 'info'; id: number } | null;
 }
 
@@ -44,6 +47,9 @@ export const useStore = create<State>(() => ({
   buttons: [],
   asrun: [],
   libraryVersion: 0,
+  presence: [],
+  profiles: [],
+  selectedItemId: null,
   toast: null,
 }));
 
@@ -69,6 +75,8 @@ export function applyOps(topic: string, ops: Op[]) {
     let pages = s.pages;
     let buttons = s.buttons;
     let asrun = s.asrun;
+    let presence = s.presence;
+    let user = s.user;
     for (const op of ops) {
       switch (op.entity) {
         case 'player':
@@ -96,13 +104,21 @@ export function applyOps(topic: string, ops: Op[]) {
             asrun = [row, ...asrun.filter((x) => x.id !== row.id)].sort((a, b) => b.startedAt - a.startedAt).slice(0, 300);
           }
           break;
+        case 'presence':
+          if (op.op === 'upsert') {
+            const row = op.row as Presence;
+            presence = [...presence.filter((x) => x.id !== row.id), row];
+            // zmena vlastnej roly sa prejaví hneď
+            if (user && row.userId === user.id && (row.role !== user.role || row.name !== user.name)) user = { ...user, role: row.role, name: row.name };
+          } else if (op.op === 'remove') presence = presence.filter((x) => x.id !== op.id);
+          break;
         case 'asset':
           next.libraryVersion = s.libraryVersion + 1;
           break;
         default:
       }
     }
-    return { ...next, players, items, pages, buttons, asrun };
+    return { ...next, players, items, pages, buttons, asrun, presence, user };
   });
   void topic;
 }
@@ -116,6 +132,7 @@ export function applySnapshot(topic: string, rows: Record<string, unknown[]>) {
     useStore.setState({ pages: rows.jinglePage as JinglePage[], buttons: rows.jingleButton as JingleButton[] });
   }
   if (topic === 'asrun') useStore.setState({ asrun: rows.asrun as AsRunEntry[] });
+  if (topic === 'users') useStore.setState({ presence: (rows.presence ?? []) as Presence[] });
   if (ops.length) applyOps(topic, ops);
 }
 

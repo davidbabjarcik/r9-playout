@@ -5,6 +5,9 @@ Formát podľa Keep a Changelog, verzie podľa SemVer.
 ## [Nevydané]
 
 ### Pridané
+- Fáza 2: správa používateľov a rolí, zmena PIN-u, zoznam pripojených klientov, okno História s filtrami, dokovanie panelov (dockview) s profilmi rozloženia na používateľa, panel do samostatného okna.
+- Obrazovka pre televízor (`/#/tv`).
+- Vlastné logo (`resources/logo.svg`, ikona okna a odkazu na ploche).
 - Zadanie (`docs/ZADANIE.md`) a návrh architektúry (`docs/NAVRH.md`).
 - Fáza 1: engine (Electron + Node + TypeScript) so SQLite databázou, WebSocket protokolom a prenosom zmien v reálnom čase.
 - Knižnica: import súborov, tagy cez ffprobe, hlasitosť EBU R128 (LUFS) s automatickým vyrovnaním, priebeh vlny, editor značiek (začiatok zvuku, intro, outro, prechod, slučka, fade).

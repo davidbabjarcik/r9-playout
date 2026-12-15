@@ -45,6 +45,11 @@ class Client {
     this.raw({ t: 'auth', user, pin });
   }
 
+  setToken(t: string) {
+    this.token = t;
+    localStorage.setItem(TOKEN_KEY, t);
+  }
+
   logout() {
     localStorage.removeItem(TOKEN_KEY);
     this.token = null;
@@ -70,7 +75,8 @@ class Client {
         this.token = m.token;
         localStorage.setItem(TOKEN_KEY, m.token);
         useStore.setState({ user: m.user, conn: 'online', loginError: '' });
-        this.raw({ t: 'sub', topics: ['players', 'clock', 'jingles', 'asrun', 'playlist:1', 'library'] });
+        this.raw({ t: 'sub', topics: ['players', 'clock', 'jingles', 'asrun', 'playlist:1', 'library', 'users'] });
+        void this.cmd('profile.list').then((r) => useStore.setState({ profiles: r.profiles })).catch(() => undefined);
         this.startSync();
         break;
       case 'sys.pong': {
